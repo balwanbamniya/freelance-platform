@@ -1,0 +1,970 @@
+# SYSTEM-ARCHITECTURE.md
+
+## 1. Architectural Style
+
+ClientFlow uses a **modular monorepo with three independently deployable applications and shared internal packages**.
+
+```text
+freelance-platform/
+├─ apps/
+│  ├─ start/      # public prospect funnel
+│  ├─ client/     # authenticated client portal + owner/admin console
+│  └─ api/        # shared Hono business API
+└─ packages/      # shared code with explicit boundaries
+```
+
+This is a modular monolith at the business/domain level, not a microservice system.
+
+The frontends are split because they serve different trust and UX domains. The backend remains unified because inquiries, proposals, clients, projects, milestones, files, and activity are one continuous business lifecycle.
+
+## 2. External System Context
+
+```text
+                        +-------------------------+
+                        | Existing marketing site |
+                        | services / case studies |
+                        +------------+------------+
+                                     |
+                                     | Start a Project
+                                     v
++------------------+        +------------------+        +------------------+
+| Prospect browser |------->|   apps/start     |------->|                  |
++------------------+        | React + Vite     |        |                  |
+                            +------------------+        |                  |
+                                                       |    apps/api      |
++------------------+        +------------------+        | Hono on Workers  |
+| Client browser   |------->|  apps/client     |------->|                  |
++------------------+        | React + Vite     |        |                  |
+                            +------------------+        +----+--------+----+
+                                                           |        |
++------------------+        +------------------+            |        |
+| Owner/Freelancer |------->| apps/client      |            |        |
++------------------+        | /admin           |            |        |
+                            +------------------+            v        v
+                                                      +---------+ +---------+
+                                                      |   D1    | |   R2    |
+                                                      | data    | | objects |
+                                                      +---------+ +---------+
+                                                           |
+                                                           v
+                                                    +--------------+
+                                                    | Email provider|
+                                                    +--------------+
+
+Public inquiry flow also integrates with Cloudflare Turnstile or equivalent bot verification.
+```
+
+## 3. Deployment Topology
+
+Production topology:
+
+```text
+start.<domain>   -> apps/start Worker/static asset deployment
+client.<domain>  -> apps/client Worker/static asset deployment
+api.<domain>     -> apps/api Cloudflare Worker
+```
+
+The root marketing domain is not part of this repository.
+
+Data bindings exist only where needed. Prefer keeping D1 and R2 bindings on `apps/api`; browser-facing frontends communicate with the API rather than receiving direct data-store bindings.
+
+```text
+Cloudflare
+|
++-- start.<domain>
+|   +-- React/Vite assets
+|
++-- client.<domain>
+|   +-- React/Vite assets
+|
++-- api.<domain>
+    +-- Hono Worker
+        +-- DB    -> Cloudflare D1
+        +-- FILES -> Cloudflare R2
+        +-- email provider via HTTPS/API
+        +-- Turnstile verification via server-side call
+```
+
+## 4. Monorepo Topology
+
+Recommended scaffold:
+
+```text
+freelance-platform/
+|
++-- apps/
+|   |
+|   +-- start/
+|   |   +-- src/
+|   |   |   +-- app/
+|   |   |   +-- features/
+|   |   |   |   +-- inquiry/
+|   |   |   |   +-- proposal/
+|   |   |   +-- components/
+|   |   |   +-- lib/
+|   |   +-- public/
+|   |   +-- vite.config.ts
+|   |   +-- wrangler.jsonc
+|   |   +-- tsconfig.json
+|   |   +-- package.json
+|   |
+|   +-- client/
+|   |   +-- src/
+|   |   |   +-- app/
+|   |   |   +-- features/
+|   |   |   |   +-- auth/
+|   |   |   |   +-- leads/
+|   |   |   |   +-- proposals/
+|   |   |   |   +-- clients/
+|   |   |   |   +-- projects/
+|   |   |   |   +-- milestones/
+|   |   |   |   +-- feedback/
+|   |   |   |   +-- files/
+|   |   |   |   +-- activity/
+|   |   |   +-- components/
+|   |   |   +-- lib/
+|   |   +-- public/
+|   |   +-- vite.config.ts
+|   |   +-- wrangler.jsonc
+|   |   +-- tsconfig.json
+|   |   +-- package.json
+|   |
+|   +-- api/
+|       +-- src/
+|       |   +-- routes/
+|       |   +-- middleware/
+|       |   +-- services/
+|       |   +-- repositories/      # optional; add only if it reduces coupling
+|       |   +-- lib/
+|       |   +-- env.ts
+|       |   +-- index.ts
+|       +-- vite.config.ts
+|       +-- wrangler.jsonc
+|       +-- tsconfig.json
+|       +-- package.json
+|
++-- packages/
+|   +-- db/
+|   |   +-- src/
+|   |       +-- schema/
+|   |       +-- relations.ts
+|   |       +-- client.ts
+|   |       +-- index.ts
+|   +-- ui/
+|   +-- validators/
+|   +-- auth/
+|   +-- types/
+|   +-- config/
+|
++-- migrations/
++-- tests/
+|   +-- e2e/
+|
++-- pnpm-workspace.yaml
++-- turbo.json
++-- tsconfig.base.json
++-- package.json
++-- biome.json
++-- AGENTS.md
++-- SYSTEM-DESIGN.md
++-- SYSTEM-ARCHITECTURE.md
++-- README.md
+```
+
+## 5. Dependency Rules
+
+Allowed high-level dependency graph:
+
+```text
+apps/start  -----> packages/ui
+     |       ----> packages/validators
+     |       ----> packages/types (only when needed)
+     |       ----> packages/config
+     |       ----> API contract / Hono RPC client
+     |
+     +--------------------------------------+
+                                            v
+                                         apps/api
+                                            |
+apps/client -----> packages/ui               |
+     |       ----> packages/validators       |
+     |       ----> packages/auth             |
+     |       ----> packages/types            |
+     |       ----> packages/config           |
+     |       ----> API contract / Hono RPC   |
+     |                                      |
+     +--------------------------------------+ 
+                                            |
+                                            +----> packages/db ----> D1
+                                            +----> packages/auth
+                                            +----> packages/validators
+                                            +----> R2 / email / Turnstile
+```
+
+### Rules
+
+1. `apps/start` must not import feature code from `apps/client`.
+2. `apps/client` must not import feature code from `apps/start`.
+3. Frontend apps must not import D1/R2 runtime clients.
+4. Database schema belongs in `packages/db`, but frontend code should consume public DTO/API types rather than database-row types by default.
+5. `packages/ui` cannot depend on application feature modules.
+6. `packages/validators` should remain runtime-portable and should not depend on Cloudflare bindings.
+7. `packages/auth` may expose shared role/permission vocabulary but backend enforcement stays in `apps/api`.
+8. Circular package dependencies are prohibited.
+
+## 6. Frontend Runtime Architecture
+
+Both frontend apps use:
+- React;
+- TypeScript;
+- Vite;
+- React Router;
+- Tailwind CSS;
+- shadcn/ui;
+- TanStack Query;
+- React Hook Form;
+- Zod/shared validators.
+
+### 6.1 `apps/start` architecture
+
+```text
+Browser
+  |
+  v
+React Router
+  |
+  +-- Inquiry feature
+  |    +-- wizard state
+  |    +-- React Hook Form
+  |    +-- shared Zod schema
+  |    +-- submit mutation
+  |
+  +-- Proposal feature
+       +-- token route param
+       +-- proposal query
+       +-- accept mutation
+       +-- request changes mutation
+  |
+  v
+Typed API client
+  |
+  v
+api.<domain>
+```
+
+Public frontend stores no privileged credentials. Proposal token URLs should be handled carefully to avoid leaking tokens to third-party telemetry/referrers.
+
+### 6.2 `apps/client` architecture
+
+```text
+Browser
+  |
+  v
+App providers
+  +-- Router
+  +-- QueryClient
+  +-- session bootstrap
+  |
+  +-- client route branch
+  |    +-- dashboard
+  |    +-- projects
+  |    +-- milestones
+  |    +-- feedback
+  |    +-- files
+  |    +-- activity
+  |
+  +-- owner/admin route branch
+       +-- leads
+       +-- proposals
+       +-- clients
+       +-- projects
+       +-- milestone management
+  |
+  v
+Typed API client with credentials: include
+  |
+  v
+api.<domain>
+```
+
+Route guards should provide UX redirects, but protected data is still fetched only through API authorization.
+
+## 7. API Runtime Architecture
+
+Hono is the composition layer.
+
+```text
+Incoming request
+  |
+  v
+Global middleware
+  +-- request ID / logging
+  +-- CORS
+  +-- error boundary
+  +-- security headers as appropriate
+  |
+  v
+Route group
+  |
+  +-- public routes
+  |    +-- rate limit
+  |    +-- Turnstile where required
+  |    +-- token capability checks
+  |
+  +-- authenticated routes
+       +-- session middleware
+       +-- principal construction
+       +-- authorization/resource scope
+  |
+  v
+Zod request validation
+  |
+  v
+Service / use case
+  |
+  +-- business state validation
+  +-- transaction boundary
+  +-- repository/query functions
+  +-- activity write
+  +-- side-effect request (email etc.)
+  |
+  v
+D1 / R2
+  |
+  v
+DTO mapping
+  |
+  v
+HTTP response
+```
+
+### 7.1 Composition root
+
+Conceptual `index.ts`:
+
+```ts
+const app = new Hono<AppEnv>()
+
+app.use('*', requestId())
+app.use('*', corsMiddleware())
+app.onError(errorHandler)
+
+app.route('/api/inquiries', inquiryRoutes)
+app.route('/api/public/proposals', publicProposalRoutes)
+app.route('/api/auth', authRoutes)
+app.route('/api/projects', projectRoutes)
+app.route('/api/admin', adminRoutes)
+
+export type AppType = typeof app
+export default app
+```
+
+Exact module names may differ. Preserve route ownership and type export for Hono RPC if used.
+
+## 8. API Module Architecture
+
+A domain module should normally separate HTTP concerns from business logic.
+
+Example proposal module:
+
+```text
+routes/proposals.ts
+  -> parse params/body
+  -> authorize owner/public token
+  -> call proposal service
+
+services/proposal.service.ts
+  -> createProposal
+  -> sendProposal
+  -> requestProposalChanges
+  -> acceptProposal
+  -> convertAcceptedProposal
+
+packages/db/schema/proposals.ts
+packages/db/schema/projects.ts
+packages/db/schema/clients.ts
+
+activity.service.ts
+email.service.ts
+```
+
+### Route layer may know
+- Hono context;
+- HTTP method/path;
+- headers/cookies;
+- params/query/body;
+- response status.
+
+### Service/use-case layer may know
+- authenticated principal/actor;
+- domain commands;
+- database abstraction/client;
+- business state;
+- transaction semantics;
+- activity/email dependencies.
+
+### Domain/pure helpers should not know
+- Hono context;
+- React;
+- raw HTTP responses;
+- Wrangler environment globals.
+
+## 9. Data Architecture
+
+## 9.1 Primary data store
+
+Cloudflare D1 stores relational business state.
+
+Logical relationship graph:
+
+```text
+users
+  |
+  +-- workspace_members -- workspaces
+  |                         |
+  |                         +-- inquiries -- proposals
+  |                         |
+  |                         +-- clients -- projects -- milestones
+  |                                      |      |        |
+  |                                      |      |        +-- comments
+  |                                      |      +----------- files
+  |                                      |      +----------- activity_events
+  |                                      |
+  +-- client_users ----------------------+
+  +-- project_members ---------------- projects
+  +-- auth_sessions
+  +-- magic_link_tokens
+```
+
+### Tenant key
+
+`workspace_id` is the primary business isolation root.
+
+Even if V1 operates one workspace, records should be attributable to it directly or through a strongly constrained parent.
+
+## 9.2 Object storage
+
+R2 stores file bytes.
+
+D1 stores:
+- business ownership;
+- object key;
+- name/type/size;
+- uploader;
+- timestamps;
+- optional category/milestone linkage.
+
+Recommended object naming:
+
+```text
+workspaces/{workspaceId}/projects/{projectId}/files/{fileId}/object
+```
+
+The original filename remains metadata and is used for UI/content disposition, not as the trust boundary or unique object key.
+
+## 10. Authentication Architecture
+
+The initial authentication model is server-session based.
+
+```text
+Client login form
+  |
+  | POST email
+  v
+/api/auth/magic-link
+  |
+  +-- normalize email
+  +-- ensure user/client relationship is valid
+  +-- create short-lived one-time token hash
+  +-- email raw token URL
+
+Client clicks URL
+  |
+  v
+/api/auth/magic-link/verify?token=...
+  |
+  +-- hash supplied token
+  +-- find unconsumed valid token
+  +-- consume token atomically
+  +-- create session with random raw token
+  +-- persist session token hash
+  +-- Set-Cookie HttpOnly/Secure
+  v
+client.<domain>/dashboard
+```
+
+Subsequent API request:
+
+```text
+Cookie
+  -> auth middleware
+  -> hash token
+  -> load non-expired, non-revoked session
+  -> load user
+  -> construct Principal
+```
+
+Conceptual principal:
+
+```ts
+type Principal = {
+  userId: string
+  workspaceRoles: Array<{ workspaceId: string; role: string }>
+  clientIds: string[]
+  projectIds?: string[]
+}
+```
+
+Do not eagerly load huge membership arrays if the system grows; this is only conceptual. Resource authorization can be query-based.
+
+## 11. Authorization Architecture
+
+Authorization occurs in two stages:
+
+```text
+authentication -> who are you?
+authorization  -> may you perform this action on this resource?
+```
+
+### Owner path
+
+```text
+request project mutation
+  -> session user
+  -> verify owner/member role in project.workspace_id
+  -> execute mutation
+```
+
+### Client path
+
+```text
+request project read/action
+  -> session user
+  -> verify client/project membership
+  -> verify action allowed for client role and current resource state
+  -> execute
+```
+
+### Public proposal path
+
+```text
+proposal token
+  -> token lookup
+  -> proposal exists + not expired/revoked
+  -> requested public action is allowed in current status
+  -> execute only against that proposal
+```
+
+Never expose an authorization function that effectively means `isAuthenticated()` for all protected resources.
+
+## 12. Important Sequence: Inquiry Submission
+
+```text
+Prospect        start app        API Worker       Turnstile       D1
+   |               |                |                 |            |
+   | fill wizard   |                |                 |            |
+   |-------------->|                |                 |            |
+   |               | POST inquiry   |                 |            |
+   |               |--------------->| verify token    |            |
+   |               |                |---------------->|            |
+   |               |                |<----------------|            |
+   |               |                | validate/score  |            |
+   |               |                | create inquiry  |----------->|
+   |               |                | create activity |----------->|
+   |               |<---------------| 201             |            |
+   | success UI    |                |                 |            |
+   |<--------------|                |                 |            |
+```
+
+## 13. Important Sequence: Proposal Acceptance
+
+```text
+Prospect      start app        API Worker          D1 transaction          Email
+   |             |                 |                      |                  |
+   | click accept|                 |                      |                  |
+   |------------>| POST token      |                      |                  |
+   |             |---------------->| lookup proposal      |----------------->|
+   |             |                 | validate state       |                  |
+   |             |                 | BEGIN TX             |                  |
+   |             |                 | proposal ACCEPTED    |----------------->|
+   |             |                 | lead ACCEPTED        |----------------->|
+   |             |                 | create client        |----------------->|
+   |             |                 | create project       |----------------->|
+   |             |                 | create milestones    |----------------->|
+   |             |                 | create events        |----------------->|
+   |             |                 | proposal CONVERTED   |----------------->|
+   |             |                 | COMMIT               |                  |
+   |             |                 | send onboarding mail |----------------->|
+   |             |<----------------| conversion result    |                  |
+   | next step   |                 |                      |                  |
+   |<------------|                 |                      |                  |
+```
+
+If the email fails after a committed conversion, do not create duplicate records on retry. Provide an owner-side resend mechanism later.
+
+## 14. Important Sequence: Client Project Read
+
+```text
+Client         client app       API Worker       D1
+  |                |                |             |
+  | open project   |                |             |
+  |--------------->| GET project    |             |
+  |                |--------------->| session     |
+  |                |                | lookup      |-->
+  |                |                | membership  |-->
+  |                |                | project     |-->
+  |                |                |<------------|
+  |                |<---------------| authorized DTO
+  |<---------------| render         |             |
+```
+
+Cross-client IDs must fail even when a user manually edits the URL.
+
+## 15. Important Sequence: Milestone Approval
+
+```text
+Client
+  -> POST /projects/:projectId/milestones/:id/approve
+  -> session auth
+  -> project membership authorization
+  -> load milestone under same project
+  -> require status READY_FOR_REVIEW
+  -> update APPROVED + approved_at
+  -> append MILESTONE_APPROVED activity
+  -> recalculate/derive project progress if needed
+  -> return updated milestone/project summary
+```
+
+Use a transaction when multiple relational writes must remain consistent.
+
+## 16. Important Sequence: File Upload
+
+Architecture can begin with Worker-mediated uploads for simplicity and later move to signed/direct patterns if needed.
+
+```text
+Authenticated browser
+  -> request upload permission/metadata
+  -> API validates project membership + file policy
+  -> API creates file ID + R2 key
+  -> object uploaded
+  -> D1 metadata finalized
+  -> FILE_UPLOADED activity
+```
+
+Potential future two-phase record states:
+
+```text
+PENDING_UPLOAD -> AVAILABLE -> DELETED
+```
+
+This avoids treating abandoned upload metadata as a valid file.
+
+## 17. Typed API Architecture
+
+Preferred approach:
+
+```text
+Hono route definitions
+  -> export AppType
+  -> frontend Hono RPC client
+  -> Zod validators at ingress
+```
+
+This provides compile-time request/response inference without introducing a separate manually maintained SDK.
+
+Keep runtime validation even when TypeScript inference exists.
+
+Do not let frontend code import backend implementation modules simply to obtain types. Expose contract-safe types/exports.
+
+## 18. Cross-Origin and Cookie Architecture
+
+Because `client.<domain>` calls `api.<domain>`, CORS and cookies must be deliberate.
+
+API requirements:
+- allow only configured frontend origins;
+- `Access-Control-Allow-Credentials` when session cookies are used;
+- client API fetches use `credentials: 'include'`;
+- do not use wildcard origin with credentials;
+- cookie Domain should be host-only unless cross-subdomain sharing is explicitly required;
+- `start` should not receive the client session by default.
+
+The security boundary is cleaner when the authenticated cookie is scoped only as broadly as necessary.
+
+## 19. Configuration and Secrets
+
+### Browser-exposed configuration
+
+Only public values may use Vite-exposed environment variables, e.g.:
+
+```text
+VITE_API_URL
+VITE_TURNSTILE_SITE_KEY
+```
+
+Never expose private credentials through `VITE_*`.
+
+### API-only secrets/bindings
+
+Examples:
+
+```text
+DB                 # D1 binding
+FILES              # R2 binding
+EMAIL_API_KEY       # secret
+MAGIC_LINK_SECRET?  # if design requires
+TURNSTILE_SECRET    # secret
+APP_ORIGINS         # configuration
+```
+
+Prefer Cloudflare bindings/secrets over committed environment files.
+
+## 20. Error and Logging Architecture
+
+Global API error handling maps internal domain errors to safe HTTP errors.
+
+```text
+Domain/Auth error
+  -> centralized error handler
+  -> log safe structured event
+  -> return stable public error DTO
+```
+
+Structured log fields may include:
+- request ID;
+- route;
+- method;
+- status;
+- safe user ID;
+- workspace/project ID;
+- error code;
+- duration.
+
+Do not log:
+- session cookies;
+- magic-link tokens;
+- public proposal tokens;
+- auth headers;
+- raw inquiry descriptions by default;
+- file contents;
+- secret environment values.
+
+## 21. Activity vs Infrastructure Events
+
+Keep two concepts separate:
+
+### Business activity
+Stored in D1 and visible in the product.
+
+```text
+PROPOSAL_ACCEPTED
+MILESTONE_APPROVED
+FILE_UPLOADED
+```
+
+### Infrastructure logs
+Operational diagnostics emitted by the Worker/platform.
+
+```text
+request failed
+email provider timeout
+D1 query error
+rate limit exceeded
+```
+
+Do not overload the activity table with operational debugging events.
+
+## 22. Performance Architecture
+
+### API
+- indexed D1 queries;
+- bounded collection endpoints;
+- no large in-memory aggregation;
+- avoid N+1 queries;
+- select only needed columns when helpful;
+- small Worker functions;
+- direct R2/file streaming where appropriate.
+
+### Frontend
+- route-level code splitting where useful;
+- TanStack Query caching;
+- avoid duplicate fetches;
+- optimistic updates only when rollback semantics are safe;
+- lazy-load admin-only heavy components;
+- keep client portal visually/lightweight.
+
+### Activity pagination
+
+Prefer ordered pagination such as:
+
+```text
+ORDER BY created_at DESC, id DESC
+LIMIT N
+```
+
+with a cursor when timelines grow, rather than loading the full history.
+
+## 23. Reliability and Transaction Boundaries
+
+Candidate transactional use cases:
+- proposal acceptance/conversion;
+- magic-link consumption + session creation;
+- milestone state change + activity event;
+- project completion + activity event;
+- file record finalization + activity event.
+
+External email is generally not part of the DB transaction. Record enough state to retry notifications safely.
+
+## 24. Rate Limiting Boundaries
+
+Apply stricter controls to:
+- `POST /inquiries`;
+- magic-link request;
+- public proposal actions;
+- authentication verification attempts;
+- upload initialization;
+- potentially comment endpoints if abused.
+
+Use identity/IP/route appropriate keys rather than one global blunt limit.
+
+## 25. Testing Architecture
+
+```text
+packages/validators      -> Vitest
+pure services/helpers    -> Vitest
+apps/api Worker routes   -> Workers Vitest integration
+React feature behavior   -> React Testing Library
+full user journeys       -> Playwright
+```
+
+Test data uses synthetic fixtures.
+
+Security regression tests are mandatory for access isolation:
+
+```text
+Client A authenticated
+  -> GET Client A project => 200
+  -> GET Client B project ID => 403 or 404
+```
+
+## 26. CI/CD Architecture
+
+A baseline pull-request pipeline should run:
+
+```text
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+E2E can run on selected branches/preview deployments depending on cost and setup.
+
+Turborepo orchestrates tasks; it is not a business architecture layer.
+
+Suggested root scripts:
+
+```json
+{
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test"
+  }
+}
+```
+
+## 27. Environment Isolation
+
+Recommended resource separation:
+
+```text
+local
+  -> local/dev D1
+  -> local/dev R2 equivalent/binding
+
+preview/staging
+  -> staging D1
+  -> staging R2
+  -> staging email behavior
+
+production
+  -> production D1
+  -> production R2
+  -> production email
+```
+
+The public demo should preferably use separate synthetic data or a strongly isolated demo workspace with reset behavior. It must never be a view into real production clients.
+
+## 28. Architecture Evolution Path
+
+### Current target
+
+```text
+3 apps
+1 API
+1 primary relational DB
+1 object store
+1 owner workspace
+client/project scoped auth
+```
+
+### Later, if validated
+
+```text
+multiple workspaces
+  -> workspace member RBAC
+  -> custom branding
+  -> multiple client users
+  -> webhooks/API keys
+  -> scheduled jobs/reminders
+  -> reporting/export
+```
+
+### Only introduce async infrastructure when a concrete workload requires it
+
+Examples:
+- scheduled reminders;
+- virus scanning;
+- large exports;
+- webhook retries;
+- heavy report generation.
+
+Do not add queues or service decomposition solely for appearance.
+
+## 29. Architecture Decision Summary
+
+| Decision | Choice | Rationale |
+|---|---|---|
+| Repo | pnpm workspace + Turborepo monorepo | One business system, shared contracts, coordinated evolution |
+| Prospect UI | `apps/start` | Public/token-based trust domain and focused lead UX |
+| Authenticated UI | `apps/client` | Client portal and owner console share authenticated product shell |
+| Owner UI | `/admin` inside `apps/client` | Preserves three-app architecture; avoids unnecessary fourth frontend |
+| Backend | `apps/api` with Hono | Single business/security boundary for both frontends |
+| API typing | Hono RPC + Zod | End-to-end inference plus runtime validation |
+| DB | D1 + Drizzle | Relational workflow model with lightweight Worker-compatible ORM |
+| Files | R2 + D1 metadata | Object bytes separate from relational ownership/access state |
+| Auth | magic link + server session | Low-friction client login and secure HttpOnly cookie model |
+| Public proposal auth | opaque high-entropy token | Prospect can review before having an account |
+| Validation | shared Zod schemas | Prevent frontend/backend drift |
+| Frontend state | TanStack Query | Server-state caching/mutation coordination |
+| Code organization | feature-oriented | Keeps product capabilities cohesive as the system grows |
+| Security | API-enforced resource authorization | Prevents IDOR/cross-client data access |
+| Demo | synthetic isolated workspace | Portfolio interactivity without production-data exposure |
+
+## 30. Architectural Invariants
+
+These must remain true unless a documented architecture decision changes them:
+
+1. The repository contains `start`, `client`, and `api`; no marketing app.
+2. `start` is prospect-facing and mostly public/token-based.
+3. `client` is authenticated and contains both client and owner/admin experiences.
+4. `api` is the authoritative security and business-rule boundary.
+5. Client isolation is enforced server-side on every protected resource access.
+6. Proposal acceptance is a controlled, idempotent conversion workflow.
+7. D1 owns relational state; R2 owns file bytes.
+8. Shared packages contain true cross-app primitives/contracts, not arbitrary feature dumping.
+9. Public/demo code and data never expose real client information.
+10. The architecture must remain credible for real freelance use, not merely impressive in screenshots.
