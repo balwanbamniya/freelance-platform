@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8787 --strictPort",
     "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "pnpm run build && wrangler deploy",
+    "cf-typegen": "wrangler types",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
@@ -20,7 +23,7 @@
   "devDependencies": {
     "@clientflow/config": "workspace:*",
     "@cloudflare/vite-plugin": "catalog:",
-    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "catalog:",
     "vite": "catalog:",
     "wrangler": "catalog:"
   }
