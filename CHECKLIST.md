@@ -46,15 +46,15 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 [Plan and rationale](LONG-TERM-PLAN.md#p0-01) · **Depends on:** None.
 
-- [ ] Create exactly apps/start, apps/client and apps/api plus packages/db, ui, validators, auth, types and config; add migrations and tests/e2e. Keep the marketing site outside this repository and /admin inside apps/client.
+- [x] Create exactly apps/start, apps/client and apps/api plus packages/db, ui, validators, auth, types and config; add migrations and tests/e2e. Keep the marketing site outside this repository and /admin inside apps/client.
 
-- [ ] Configure pnpm, the lockfile, TypeScript base/shared configuration, Biome and package exports; use root dev, build, lint, typecheck and test scripts backed by package-level tasks.
+- [x] Configure pnpm, the lockfile, TypeScript base/shared configuration, Biome and package exports; use root dev, build, lint, typecheck and test scripts backed by package-level tasks.
 
-- [ ] Configure task dependencies, build outputs and environment-aware caching; keep development tasks persistent and uncached. Prohibit circular imports, cross-app feature imports and frontend imports of D1/R2 runtime code.
+- [x] Configure task dependencies, build outputs and environment-aware caching; keep development tasks persistent and uncached. Prohibit circular imports, cross-app feature imports and frontend imports of D1/R2 runtime code.
 
 **Acceptance:** A clean install and all root checks succeed; each app starts and the package graph respects the documented boundaries.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed 2026-09-07. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` pass with pnpm 12.3.4. Dependency-cruiser reports no violations, and temporary negative probes confirmed circular, cross-app and frontend-to-database imports fail. Independent and root `pnpm dev` smoke checks served `start` on 5173, `client` on 5174 and the Hono API on 8787.
 
 <a id="p0-02"></a>
 

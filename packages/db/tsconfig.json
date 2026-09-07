@@ -1,0 +1,4 @@
+{
+  "extends": "@clientflow/config/typescript/worker",
+  "include": ["src"]
+}

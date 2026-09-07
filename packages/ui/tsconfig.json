@@ -1,0 +1,4 @@
+{
+  "extends": "@clientflow/config/typescript/react",
+  "include": ["src"]
+}

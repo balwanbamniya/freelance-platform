@@ -1,0 +1,27 @@
+{
+  "name": "@clientflow/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8787 --strictPort",
+    "build": "vite build",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@clientflow/auth": "workspace:*",
+    "@clientflow/db": "workspace:*",
+    "@clientflow/types": "workspace:*",
+    "@clientflow/validators": "workspace:*",
+    "hono": "catalog:"
+  },
+  "devDependencies": {
+    "@clientflow/config": "workspace:*",
+    "@cloudflare/vite-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "vite": "catalog:",
+    "wrangler": "catalog:"
+  }
+}
