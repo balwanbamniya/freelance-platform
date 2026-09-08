@@ -62,7 +62,7 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 [Plan and rationale](LONG-TERM-PLAN.md#p0-02) · **Depends on:** P0-01.
 
-- [ ] Create feature-oriented frontend shells, providers and one typed API client per frontend; expose Hono RPC types through contract-safe exports without importing backend implementation into browser bundles.
+- [x] Create feature-oriented frontend shells, providers and one typed API client per frontend; expose Hono RPC types through contract-safe exports without importing backend implementation into browser bundles.
 
 - [ ] Create the API composition root, thin route conventions, service/use-case boundaries, environment typing and central safe error mapping for 400/401/403/404/409/429/500 responses.
 
@@ -72,7 +72,7 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 **Acceptance:** The two frontends can call a typed API smoke endpoint; invalid requests return safe errors and browser builds contain no server secrets or runtime bindings.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** First item completed 2026-09-08. Both frontends now use feature-owned route content, app-level React Router and TanStack Query providers, and separately configured clients created through the browser-safe `@clientflow/api/contract` entry point. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` pass; compile probes resolved the typed health call, negative probes rejected direct API/Worker imports and contract runtime leakage, built assets contained no API implementation markers, and independent browser smoke checks rendered home/not-found routes in both apps. The remaining P0-02 items and overall acceptance are not yet complete.
 
 <a id="p0-03"></a>
 

@@ -26,13 +26,34 @@ module.exports = {
       name: "no-start-to-other-apps",
       severity: "error",
       from: { path: "^apps/start/" },
-      to: { path: "^apps/(client|api)/" }
+      to: { path: "^apps/client/" }
     },
     {
       name: "no-client-to-other-apps",
       severity: "error",
       from: { path: "^apps/client/" },
-      to: { path: "^apps/(start|api)/" }
+      to: { path: "^apps/start/" }
+    },
+    {
+      name: "no-frontend-api-implementation",
+      severity: "error",
+      comment: "Frontends may consume only the explicit API contract entry point.",
+      from: { path: "^apps/(start|client)/" },
+      to: {
+        path: "^apps/api/",
+        pathNot: "^apps/api/src/contract\\.ts$"
+      }
+    },
+    {
+      name: "contract-has-no-server-runtime-dependencies",
+      severity: "error",
+      comment: "The browser-safe contract may reference server types but cannot import server runtime code or bindings.",
+      from: { path: "^apps/api/src/contract\\.ts$" },
+      to: {
+        path: "^(apps/api/|packages/db/|node_modules/(wrangler|@cloudflare/)|cloudflare:workers)",
+        pathNot: "^apps/api/src/contract\\.ts$",
+        dependencyTypesNot: ["type-only"]
+      }
     },
     {
       name: "no-api-to-frontends",
@@ -53,7 +74,7 @@ module.exports = {
       comment: "Browser applications must use API contracts rather than server or storage runtime code.",
       from: { path: "^apps/(start|client)/" },
       to: {
-        path: "^(apps/api/|packages/db/|node_modules/(wrangler|@cloudflare/)|cloudflare:workers)"
+        path: "^(packages/db/|node_modules/(wrangler|@cloudflare/)|cloudflare:workers)"
       }
     },
     {

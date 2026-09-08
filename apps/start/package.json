@@ -13,11 +13,14 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@clientflow/api": "workspace:*",
     "@clientflow/types": "workspace:*",
     "@clientflow/ui": "workspace:*",
     "@clientflow/validators": "workspace:*",
+    "@tanstack/react-query": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "react-router": "catalog:"
   },
   "devDependencies": {
     "@clientflow/config": "workspace:*",

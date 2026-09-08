@@ -211,6 +211,7 @@ apps/client -----> packages/ui               |
 6. `packages/validators` should remain runtime-portable and should not depend on Cloudflare bindings.
 7. `packages/auth` may expose shared role/permission vocabulary but backend enforcement stays in `apps/api`.
 8. Circular package dependencies are prohibited.
+9. Frontends may import `@clientflow/api/contract` only. That entry point may reference the composed API through type-only imports and may ship the Hono client adapter, but it must not import Worker implementation or binding code at runtime.
 
 ## 6. Frontend Runtime Architecture
 
@@ -675,6 +676,8 @@ This provides compile-time request/response inference without introducing a sepa
 Keep runtime validation even when TypeScript inference exists.
 
 Do not let frontend code import backend implementation modules simply to obtain types. Expose contract-safe types/exports.
+
+The contract-safe frontend entry point is `@clientflow/api/contract`. It exports the inferred `AppType`, a precomputed `ApiClient` type and the Hono client factory. Each frontend owns its configured client instance so the public start flow can omit credentials while the authenticated client application includes them. Dependency rules prohibit all other frontend imports from `apps/api` and prohibit the contract entry point from gaining runtime dependencies on API implementation or Worker binding modules.
 
 ## 18. Cross-Origin and Cookie Architecture
 
