@@ -226,6 +226,17 @@ Both frontend apps use:
 - React Hook Form;
 - Zod/shared validators.
 
+`packages/ui` supplies only reusable, accessible primitives: Button, Input, Textarea, Dialog,
+Badge, Avatar, Progress, EmptyState and Logo. Components use Tailwind classes and Radix only
+where platform behavior is needed (the dialog); each Vite frontend imports Tailwind and scans the
+shared package source, so `packages/ui` does not own an application stylesheet or feature UI.
+
+`packages/validators` owns portable Zod schemas and generic normalizers. Feature schemas are added
+by their owning domain milestone and remain the canonical request-validation source for both browser
+and Worker code. Consumers infer schema input/output types from Zod, API DTOs from Hono RPC and
+database types from Drizzle. `packages/types` remains empty unless a cross-application type has no
+such canonical owner; it must not import API, database, validator, auth, Hono, Zod or Drizzle code.
+
 ### 6.1 `apps/start` architecture
 
 ```text

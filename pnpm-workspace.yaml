@@ -10,21 +10,28 @@ allowBuilds:
 catalog:
   "@biomejs/biome": 2.5.12
   "@cloudflare/vite-plugin": 1.54.4
+  "@radix-ui/react-dialog": 1.1.23
   "@tanstack/react-query": 5.102.8
+  "@tailwindcss/vite": 4.3.3
   "@types/node": 24.13.3
   "@types/react": 19.2.18
   "@types/react-dom": 19.2.7
   "@vitejs/plugin-react": 6.1.1
+  class-variance-authority: 0.7.1
+  clsx: 2.1.1
   dependency-cruiser: 18.2.0
   hono: 4.13.7
   react: 19.2.8
   react-dom: 19.2.8
   react-router: 8.3.1
+  tailwind-merge: 3.6.0
+  tailwindcss: 4.3.3
   turbo: 2.10.12
   typescript: 6.0.3
   vite: 8.2.2
   vitest: 5.0.0
   wrangler: 4.129.0
+  zod: 4.5.4
 
 minimumReleaseAgeExclude:
   - '@cloudflare/workers-types@5.20260907.1'

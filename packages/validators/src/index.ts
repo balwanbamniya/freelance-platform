@@ -1,2 +1,2 @@
-// Runtime-portable validation schemas will be introduced with the contract foundation.
-export {};
+export { normalizedEmail, normalizedHttpUrl } from "./contact";
+export { type BoundedTextOptions, optionalText, requiredText } from "./text";

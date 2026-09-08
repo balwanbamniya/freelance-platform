@@ -1,2 +1,2 @@
-// Cross-application types belong here only when canonical schemas cannot infer them.
+// Add a type here only when Zod, Drizzle, Hono RPC, and packages/auth have no canonical owner.
 export {};
