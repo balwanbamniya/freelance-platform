@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [cloudflare()],
   server: {
+    cors: false,
     host: "127.0.0.1",
     port: 8787,
     strictPort: true,

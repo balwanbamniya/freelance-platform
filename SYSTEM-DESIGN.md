@@ -508,10 +508,19 @@ At minimum, production should support:
 - structured request/error logs;
 - request correlation ID where practical;
 - error category/status;
-- safe actor/resource identifiers;
 - no raw session tokens or private proposal tokens in logs.
 
-Application activity events are user/business history, not infrastructure logs.
+The API Worker owns each request ID, returns it as `X-Request-ID` and does not trust an inbound
+request-ID header. Its operational events contain only event name, request ID, method, matched route
+template, status, duration and (for failures) a safe error code. They must exclude URL paths/query
+strings/parameters, headers/cookies, request bodies, tokens, configuration, raw error text, stacks
+and causes. Unexpected exceptions are classified as `INTERNAL_ERROR` without exposing their details.
+
+Application activity events are persisted user/business history, not infrastructure logs. Worker
+diagnostics never create activity records. The API applies its strict header policy on all API
+responses; frontend static-asset CSP remains a separately deferred concern. `VITE_*` values and
+`APP_ORIGINS` are public configuration, while database/email/Turnstile/session credentials are
+secret Worker bindings and are never committed.
 
 ## 8. Domain Model
 

@@ -1,6 +1,7 @@
 import type { Context, ErrorHandler, NotFoundHandler } from "hono";
 import type { AppEnv } from "../env";
 import { AppError, InternalError, NotFound } from "../lib/errors";
+import { logRequestFailed } from "../lib/operational-log";
 
 export type ErrorResponse = {
   error: {
@@ -20,6 +21,8 @@ function toAppError(error: unknown): AppError {
 function createErrorResponse(context: Context<AppEnv>, error: unknown) {
   const appError = toAppError(error);
   const safeError = appError.isPublic ? appError : new InternalError();
+
+  logRequestFailed(context, safeError.code, safeError.status);
 
   return context.json<ErrorResponse>(
     {
