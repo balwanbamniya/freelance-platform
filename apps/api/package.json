@@ -28,6 +28,7 @@
     "@cloudflare/vite-plugin": "catalog:",
     "@types/node": "catalog:",
     "vite": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   }
 }

@@ -341,7 +341,7 @@ HTTP response
 
 ### 7.1 Composition root
 
-Conceptual `index.ts`:
+The Worker entry point re-exports the application assembled in `src/app.ts`. Conceptually, the composition root is:
 
 ```ts
 const app = new Hono<AppEnv>()
@@ -349,6 +349,7 @@ const app = new Hono<AppEnv>()
 app.use('*', requestId())
 app.use('*', corsMiddleware())
 app.onError(errorHandler)
+app.notFound(notFoundHandler)
 
 app.route('/api/inquiries', inquiryRoutes)
 app.route('/api/public/proposals', publicProposalRoutes)
@@ -361,6 +362,8 @@ export default app
 ```
 
 Exact module names may differ. Preserve route ownership and type export for Hono RPC if used.
+
+Route modules own HTTP parsing and response mapping, then call services/use cases for application behavior. The foundation `system` route follows this convention for `/` and `/health`; `src/index.ts` contains no handlers or business logic.
 
 ## 8. API Module Architecture
 
@@ -721,6 +724,8 @@ APP_ORIGINS         # configuration
 
 Prefer Cloudflare bindings/secrets over committed environment files.
 
+`AppEnv` connects Hono's `Bindings` type to the Wrangler-generated `Cloudflare.Env`. Regenerate `worker-configuration.d.ts` after binding changes; do not maintain a parallel handwritten binding interface.
+
 ## 20. Error and Logging Architecture
 
 Global API error handling maps internal domain errors to safe HTTP errors.
@@ -731,6 +736,8 @@ Domain/Auth error
   -> log safe structured event
   -> return stable public error DTO
 ```
+
+The canonical application errors are `ValidationError` (400), `AuthenticationRequired` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `RateLimited` (429) and `InternalError` (500). Known domain errors may provide stable public codes/messages. Unknown exceptions and internal errors always return the generic `INTERNAL_ERROR` response; causes, stack traces and provider/storage details are never serialized.
 
 Structured log fields may include:
 - request ID;
