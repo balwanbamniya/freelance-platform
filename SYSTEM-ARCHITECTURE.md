@@ -899,6 +899,14 @@ Candidate transactional use cases:
 
 External email is generally not part of the DB transaction. Record enough state to retry notifications safely.
 
+On D1, the baseline atomic primitive is a prepared-statement `D1Database.batch()`, not
+application-issued transaction SQL. A failed batch statement rolls the complete batch back.
+Conditional transitions guard the authoritative update and every dependent write with the expected
+state/version, then require one affected row from the authoritative result. Uniqueness constraints
+resolve competing creates; zero affected rows are conflicts. Only idempotent operations may retry
+after an overload or an outcome that is safe to repeat. Workers integration tests must prove these
+properties before a business transition adopts the pattern.
+
 ## 24. Rate Limiting Boundaries
 
 Apply stricter controls to:
@@ -980,6 +988,12 @@ production
   -> production R2
   -> production email
 ```
+
+The concrete foundation uses an isolated local Wrangler D1 database and `clientflow-staging` for
+staging. Staging Worker names use `clientflow-*-staging.balwanbstudio.workers.dev`; the reserved
+production origins are `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and
+`api.balwanbamniya.xyz`. No production D1, production route or future R2/email/Turnstile resource is
+created by P0-03.
 
 The public demo should preferably use separate synthetic data or a strongly isolated demo workspace with reset behavior. It must never be a view into real production clients.
 

@@ -26,27 +26,61 @@ SQL in the change that introduces it.
 
 ## Application
 
-The later P0-03 environment task will add the `DB` binding to `apps/api/wrangler.jsonc` with
-`migrations_dir` set to `../../migrations`. After that binding exists, use these root-runnable
-commands, replacing the database name with the configured resource when necessary:
+The `DB` binding lives only in `apps/api/wrangler.jsonc`, with `migrations_dir` set to
+`../../migrations`. The named `local` environment uses an isolated local D1 database. The named
+`staging` environment is the only configured remote D1 database. Use these root-runnable commands:
 
 ```sh
 # Local development database
-pnpm --filter @clientflow/api exec wrangler d1 migrations list DB --local
-pnpm --filter @clientflow/api exec wrangler d1 migrations apply DB --local
+pnpm --filter @clientflow/api run db:migrations:list:local
+pnpm --filter @clientflow/api run db:migrate:local
 
 # Staging database
-pnpm --filter @clientflow/api exec wrangler d1 migrations list DB --remote --env staging
-pnpm --filter @clientflow/api exec wrangler d1 migrations apply DB --remote --env staging
+pnpm --filter @clientflow/api run db:migrations:list:staging
+pnpm --filter @clientflow/api run db:migrate:staging
 
-# Production database; only after the documented backup and staging checks
+# Production database; only after it is created and the documented backup/staging checks pass
 pnpm --filter @clientflow/api exec wrangler d1 migrations list DB --remote --env production
 pnpm --filter @clientflow/api exec wrangler d1 migrations apply DB --remote --env production
 ```
 
 Wrangler applies pending files in numeric order and records successful applications in its D1
 migration table. Apply to an empty local database first, then staging, then production. Do not apply
-production migrations until the later P0-03 backup/recovery and deployment-order work is complete.
+production migrations until the release gate in `CLOUDFLARE.md` is complete.
+
+## Synthetic seed
+
+`packages/db/seeds/baseline.sql` contains only fixed UUIDs, `.test` email addresses and deterministic
+timestamps. It upserts the same owner, freelancer, workspace and memberships on every run without
+deleting unrelated records. It is safe to apply repeatedly to local and staging:
+
+```sh
+pnpm --filter @clientflow/api run db:seed:local
+pnpm --filter @clientflow/api run db:seed:staging
+```
+
+There is intentionally no production seed command. Never put customer data, exports, proposal
+tokens or production identifiers in this fixture.
+
+## Atomic-write policy
+
+D1 runs in auto-commit mode. When relational writes must all succeed or all fail, pass prepared
+statements to `D1Database.batch()`. A failed statement rejects and rolls back the whole batch;
+application code must not issue `BEGIN`, `COMMIT` or `ROLLBACK` statements.
+
+For conditional state changes:
+
+1. Guard the authoritative update with the expected state or version in its `WHERE` clause.
+2. Guard every dependent insert/update in the same batch with the same winning condition.
+3. Require `result.meta.changes === 1` for the authoritative statement; zero means conflict.
+4. Use unique constraints for idempotency and competing creates. Map constraint failures to a
+   conflict rather than retrying blindly.
+5. Retry overload/transient failures only when the operation is idempotent. Never retry an
+   unguarded write whose outcome is unknown.
+
+`apps/api/src/lib/d1-atomic-writes.worker.test.ts` is the executable proof: it covers successful
+related writes, relational rollback, uniqueness under concurrent requests and guarded single-winner
+updates in the Workers runtime.
 
 ## Baseline ownership model
 

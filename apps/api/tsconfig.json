@@ -1,4 +1,7 @@
 {
   "extends": "@clientflow/config/typescript/worker",
-  "include": ["src", "vite.config.ts", "worker-configuration.d.ts"]
+  "compilerOptions": {
+    "types": ["@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["src", "*.config.ts", "worker-configuration.d.ts"]
 }

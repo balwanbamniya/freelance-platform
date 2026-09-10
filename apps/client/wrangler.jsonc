@@ -6,5 +6,10 @@
   "preview_urls": true,
   "assets": {
     "not_found_handling": "single-page-application"
+  },
+  "env": {
+    "staging": {
+      "name": "clientflow-client-staging"
+    }
   }
 }

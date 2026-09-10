@@ -34,6 +34,47 @@ pnpm --filter @clientflow/api dev
 
 The Cloudflare Vite plugin makes the SPA routing and Worker runtime behavior available during Vite development. Use each package's `preview` script after `build` for a production-like local check.
 
+The API development script selects the named `local` Cloudflare environment. Its `DB` binding is
+local-only and persists beneath the ignored `.wrangler` directory. Prepare it from the repository
+root before database-backed development:
+
+```sh
+pnpm --filter @clientflow/api run db:migrate:local
+pnpm --filter @clientflow/api run db:seed:local
+```
+
+Do not add `--remote` to local commands.
+
+## Environment and resource conventions
+
+| Environment | Worker/API origins | Relational data | Future files/email/Turnstile |
+| ----------- | ------------------ | --------------- | ---------------------------- |
+| Local | `127.0.0.1` ports 5173, 5174 and 8787 | local Wrangler D1 state | local fakes or ignored `.dev.vars` only |
+| Staging | `clientflow-{start,client,api}-staging.balwanbstudio.workers.dev` | `clientflow-staging` | separate non-production resources when activated |
+| Production | `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and `api.balwanbamniya.xyz` | separate production D1, not created yet | separate private production resources when activated |
+
+Bindings and secrets belong only to `apps/api`:
+
+- `DB` is the D1 binding.
+- `FILES` will be the private R2 binding when file workflows ship; R2 is currently disabled and no
+  bucket is part of this foundation.
+- `TURNSTILE_SECRET`, `EMAIL_API_KEY` and `MAGIC_LINK_SECRET` will be API-only secrets when their
+  features activate. Email remains provider-neutral; provider selection and sender configuration
+  are added with the email service.
+
+`APP_ORIGINS`, `VITE_API_URL` and the future `VITE_TURNSTILE_SITE_KEY` are public configuration.
+Anything named `VITE_*` is embedded in browser assets and must never contain credentials. Local API
+secrets go in `apps/api/.dev.vars`; choose `.dev.vars`, not a parallel `.env` file. Deployed secrets
+are entered interactively, for example:
+
+```sh
+pnpm --filter @clientflow/api exec wrangler secret put TURNSTILE_SECRET --env staging
+pnpm --filter @clientflow/api exec wrangler secret put EMAIL_API_KEY --env staging
+```
+
+Do not commit `.dev.vars`, `.env` files, database exports, SQLite files, secrets, tokens or customer
+records. Do not add future secrets to Wrangler `vars`, frontend variables, logs, fixtures or tests.
+
 ## Deployment
 
 Authenticate Wrangler once on the operator machine:
@@ -53,14 +94,60 @@ pnpm --filter @clientflow/api run deploy
 
 Initial deployments use `*.workers.dev` URLs. Add `start.<domain>`, `client.<domain>`, and `api.<domain>` only after staging smoke tests and after CORS, cookie, CSRF, email callback, and authentication settings use the final origins.
 
+### Staging
+
+The staging build scripts select the matching Cloudflare environment while Vite creates the
+redirected deployment configuration. Validate all three without publishing:
+
+```sh
+pnpm --filter @clientflow/api run deploy:staging:dry-run
+pnpm --filter @clientflow/start run deploy:staging:dry-run
+pnpm --filter @clientflow/client run deploy:staging:dry-run
+```
+
+When staging deployment is authorized, use the same package scripts without `:dry-run`, in this
+order:
+
+1. List and apply the reviewed migrations to `clientflow-staging`.
+2. Apply the synthetic staging seed only when the environment should contain demo data.
+3. Deploy the API, then `start`, then `client`.
+4. Verify API health and exact-origin CORS from both frontend origins.
+5. Request `/start`, `/inquiry`, `/dashboard`, `/projects/example` and an unknown frontend path as
+   browser navigation requests. Both SPAs must return their `index.html`; `api` must retain its JSON
+   404 contract.
+
+The committed `single-page-application` asset setting provides the frontend navigation fallback.
+No staging Worker is deployed by P0-03; these commands are the reviewed handoff for a later staging
+release.
+
+### Production migration and recovery gate
+
+Production deployment remains blocked until a separate production D1 database exists and the
+following release record is complete:
+
+1. Confirm the migration passed locally and against staging from an empty database.
+2. Run `wrangler d1 info` and confirm the database uses the production storage backend.
+3. Capture the current recovery bookmark with `wrangler d1 time-travel info` and record it outside
+   the repository. If longer retention is required, create an encrypted SQL export outside the
+   checkout; exports block database requests while running.
+4. Name the person authorized to restore, decide whether a maintenance window is needed and record
+   the last known-good Worker version.
+5. List and apply migrations, verify the schema/foreign keys, deploy the API, deploy compatible
+   frontends and run the smoke checks.
+
+Prefer a forward migration to correct a released schema. Time Travel is the disaster-recovery path:
+`wrangler d1 time-travel restore <database> --bookmark <bookmark>` overwrites the remote database in
+place, cancels in-flight work and therefore requires explicit operator approval. Record the
+previous bookmark returned by a restore so the restore itself can be undone.
+
 ## Resource activation order
 
 1. Implement and test the first D1 schema and migrations locally using the process in
    [`migrations/README.md`](migrations/README.md).
-2. Create separate staging and production D1 databases.
-3. Add the `DB` bindings to `apps/api/wrangler.jsonc`; never bind D1 directly to either frontend.
+2. Use the configured `clientflow-staging` database; create production D1 only at the production gate.
+3. Keep `DB` bindings in `apps/api/wrangler.jsonc`; never bind D1 directly to either frontend.
 4. Apply reviewed migrations to staging, deploy the API, then deploy both SPAs and run smoke tests.
-5. Back up production, apply production migrations, deploy the API, and then deploy compatible frontends.
+5. Capture the production recovery point, apply production migrations, deploy the API, and then deploy compatible frontends.
 6. When files ship, enable R2, create separate staging and production private buckets, and add only the API `FILES` bindings.
 
 Do not commit `.dev.vars`, `.env` files, secrets, database exports, proposal tokens, or bucket object listings. Wrangler state and generated build output are already ignored.

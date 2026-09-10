@@ -10,6 +10,7 @@ allowBuilds:
 catalog:
   "@biomejs/biome": 2.5.12
   "@cloudflare/vite-plugin": 1.54.4
+  "@cloudflare/vitest-plugin": 1.1.5
   "@radix-ui/react-dialog": 1.1.23
   "@tanstack/react-query": 5.102.8
   "@tailwindcss/vite": 4.3.3
@@ -31,7 +32,7 @@ catalog:
   turbo: 2.10.12
   typescript: 6.0.3
   vite: 8.2.2
-  vitest: 5.0.0
+  vitest: 4.1.11
   wrangler: 4.129.0
   zod: 4.5.4
 

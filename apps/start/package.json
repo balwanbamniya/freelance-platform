@@ -6,8 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
+    "build:staging": "CLOUDFLARE_ENV=staging VITE_API_URL=https://clientflow-api-staging.balwanbstudio.workers.dev vite build",
     "preview": "vite preview",
-    "deploy": "pnpm run build && wrangler deploy",
+    "deploy": "VITE_API_URL=https://api.balwanbamniya.xyz pnpm run build && wrangler deploy",
+    "deploy:staging": "pnpm run build:staging && CLOUDFLARE_ENV=staging wrangler deploy",
+    "deploy:staging:dry-run": "pnpm run build:staging && CLOUDFLARE_ENV=staging wrangler deploy --dry-run",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
