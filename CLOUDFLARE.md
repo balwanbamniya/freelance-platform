@@ -55,7 +55,8 @@ Initial deployments use `*.workers.dev` URLs. Add `start.<domain>`, `client.<dom
 
 ## Resource activation order
 
-1. Implement and test the first D1 schema and migrations locally.
+1. Implement and test the first D1 schema and migrations locally using the process in
+   [`migrations/README.md`](migrations/README.md).
 2. Create separate staging and production D1 databases.
 3. Add the `DB` bindings to `apps/api/wrangler.jsonc`; never bind D1 directly to either frontend.
 4. Apply reviewed migrations to staging, deploy the API, then deploy both SPAs and run smoke tests.

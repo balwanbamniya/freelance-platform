@@ -460,6 +460,26 @@ users
 
 Even if V1 operates one workspace, records should be attributable to it directly or through a strongly constrained parent.
 
+The baseline identity schema makes that chain concrete:
+
+```text
+user
+  -> workspace.owner_user_id / workspace_members
+    -> workspace-scoped inquiry or client
+      -> project
+        -> milestone, comment, file, activity
+```
+
+`workspaces.owner_user_id` identifies the canonical owner. `workspace_members` is the internal
+authorization relationship and permits `OWNER` or `FREELANCER`; client access remains in the later
+client/project membership tables. Trusted provisioning must create the workspace and its matching
+`OWNER` membership atomically. Workspace deletion cascades its memberships, ordinary user deletion
+cascades that user's memberships, and an owning user cannot be deleted while the workspace remains.
+
+The schema source is `packages/db/src/schema`; Drizzle migration files and metadata live in
+`migrations`. Migration naming, review, application, and forward-fix rules are documented in
+`migrations/README.md`.
+
 ## 9.2 Object storage
 
 R2 stores file bytes.

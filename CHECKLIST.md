@@ -80,7 +80,7 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 [Plan and rationale](LONG-TERM-PLAN.md#p0-03) · **Depends on:** P0-01, P0-02.
 
-- [ ] Create baseline workspace/user membership schema, generated IDs, timestamps, foreign keys and appropriate indexes; document the tenant ownership chain and migration naming/application process.
+- [x] Create baseline workspace/user membership schema, generated IDs, timestamps, foreign keys and appropriate indexes; document the tenant ownership chain and migration naming/application process.
 
 - [ ] Configure local Workers and D1, synthetic seed fixtures and separate local/staging/production resource conventions; document R2, Turnstile and email bindings for later activation.
 
@@ -92,7 +92,7 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 **Acceptance:** Migrations apply from empty local and staging databases; synthetic seeds are reproducible and an injected relational failure proves the chosen atomic-write mechanism rolls back.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** First item completed 2026-09-10. `@clientflow/db` now owns the Drizzle `users`, `workspaces` and `workspace_members` schemas and relations, UUID v4 generation, millisecond timestamps, normalized unique emails, unique workspace slugs, constrained `OWNER`/`FREELANCER` roles, foreign keys and access-path indexes. Drizzle Kit generated and validated `migrations/0000_baseline_identity.sql` plus its metadata; a repeat generation reported no schema changes. Five database tests applied the migration to empty SQLite and verified generated-ID conventions, timestamps, uniqueness, role checks, orphan rejection, restrictive owner deletion and membership cascades. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` pass, with dependency-cruiser reporting no violations. `SYSTEM-ARCHITECTURE.md` and `migrations/README.md` document the tenant chain and root-runnable migration workflow. The remaining four P0-03 items and overall local/staging/rollback acceptance are still pending.
 
 <a id="p0-04"></a>
 
