@@ -20,6 +20,13 @@ type RequestFailedLog = {
   status: number;
 };
 
+type EmailDeliveryFailedLog = {
+  event: "email.delivery.failed";
+  provider: "resend";
+  requestId: string;
+  template: "owner-magic-link";
+};
+
 function matchedRoute(context: Context<AppEnv>) {
   try {
     const route = context.req.routePath;
@@ -81,6 +88,24 @@ export function logRequestFailed(context: Context<AppEnv>, errorCode: string, st
     route: matchedRoute(context),
     status,
     durationMs: duration(context),
+  };
+
+  console.error(event);
+}
+
+/** Provider errors and recipient/token material are deliberately excluded. */
+export function logEmailDeliveryFailed(context: Context<AppEnv>) {
+  const currentRequestId = requestId(context);
+
+  if (!currentRequestId) {
+    return;
+  }
+
+  const event: EmailDeliveryFailedLog = {
+    event: "email.delivery.failed",
+    provider: "resend",
+    requestId: currentRequestId,
+    template: "owner-magic-link",
   };
 
   console.error(event);

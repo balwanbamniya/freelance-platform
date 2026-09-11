@@ -29,3 +29,55 @@ main {
 h1 {
   margin-block: 0.5rem;
 }
+
+.auth-card {
+  display: grid;
+  gap: 1rem;
+}
+
+.auth-card p,
+.auth-card h1,
+.auth-card h2 {
+  margin: 0;
+}
+
+.auth-card form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.auth-card label {
+  font-weight: 600;
+}
+
+.eyebrow {
+  color: #93c5fd;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.notice {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid #475569;
+  border-radius: 0.75rem;
+  background: #0f172a;
+}
+
+.form-error {
+  color: #fecaca;
+}
+
+.auth-card a {
+  color: #bfdbfe;
+}
+
+@media (max-width: 40rem) {
+  main {
+    margin-top: 2rem;
+    padding: 1.25rem;
+  }
+}

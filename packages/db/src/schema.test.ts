@@ -3,16 +3,16 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
   createId,
+  magicLinkPurposes,
   type NewUser,
   type NewWorkspace,
   type NewWorkspaceMember,
   workspaceMemberRoles,
 } from "./index";
 
-const migrationSql = readFileSync(
-  new URL("../../../migrations/0000_baseline_identity.sql", import.meta.url),
-  "utf8",
-);
+const migrationSql = ["0000_baseline_identity.sql", "0001_auth_access.sql"]
+  .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
+  .join("\n");
 
 const withDatabase = (assertions: (database: DatabaseSync) => void) => {
   const database = new DatabaseSync(":memory:");
@@ -88,7 +88,13 @@ describe("baseline identity migration", () => {
         .all()
         .map((row) => row.name);
 
-      expect(tables).toEqual(["users", "workspace_members", "workspaces"]);
+      expect(tables).toEqual([
+        "auth_sessions",
+        "magic_link_tokens",
+        "users",
+        "workspace_members",
+        "workspaces",
+      ]);
 
       insertUser(database, "user-owner", "owner@example.test");
       const user = database
@@ -106,6 +112,10 @@ describe("baseline identity migration", () => {
       expect(indexes).toEqual(
         expect.arrayContaining([
           "users_email_unique",
+          "auth_sessions_token_hash_unique",
+          "auth_sessions_user_expires_at_idx",
+          "magic_link_tokens_token_hash_unique",
+          "magic_link_tokens_user_purpose_created_at_idx",
           "workspaces_slug_unique",
           "workspaces_owner_user_id_idx",
           "workspace_members_user_role_idx",
@@ -162,6 +172,56 @@ describe("baseline identity migration", () => {
       expect(() =>
         database.prepare("DELETE FROM users WHERE id = ?").run("user-owner"),
       ).not.toThrow();
+    });
+  });
+
+  it("enforces the authentication token and session lifecycle constraints", () => {
+    withDatabase((database) => {
+      insertUser(database, "user-owner", "owner@example.test");
+      const createdAt = 1_767_225_600_000;
+      const expiresAt = createdAt + 60_000;
+      const tokenHash = "a".repeat(64);
+      const sessionHash = "b".repeat(64);
+
+      database
+        .prepare(
+          "INSERT INTO magic_link_tokens (id, user_id, token_hash, purpose, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run("magic-link", "user-owner", tokenHash, "OWNER_LOGIN", expiresAt, createdAt, createdAt);
+      database
+        .prepare(
+          "INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run("session", "user-owner", sessionHash, expiresAt, createdAt, createdAt);
+
+      expect(magicLinkPurposes).toEqual(["OWNER_LOGIN"]);
+      expect(() =>
+        database
+          .prepare(
+            "INSERT INTO magic_link_tokens (id, user_id, token_hash, purpose, expires_at) VALUES (?, ?, ?, ?, ?)",
+          )
+          .run("invalid-purpose", "user-owner", "c".repeat(64), "CLIENT_LOGIN", expiresAt),
+      ).toThrow();
+      expect(() =>
+        database
+          .prepare(
+            "INSERT INTO auth_sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)",
+          )
+          .run("short-hash", "user-owner", "short", expiresAt),
+      ).toThrow();
+      expect(() =>
+        database
+          .prepare("UPDATE magic_link_tokens SET consumed_at = ? WHERE id = ?")
+          .run(createdAt + 1, "magic-link"),
+      ).toThrow();
+
+      database.prepare("DELETE FROM users WHERE id = ?").run("user-owner");
+      expect(database.prepare("SELECT count(*) AS count FROM auth_sessions").get()).toEqual({
+        count: 0,
+      });
+      expect(database.prepare("SELECT count(*) AS count FROM magic_link_tokens").get()).toEqual({
+        count: 0,
+      });
     });
   });
 });

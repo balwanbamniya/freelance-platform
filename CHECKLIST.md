@@ -155,19 +155,46 @@ pull-request workflow passes the complete required CI command sequence.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-01) · **Depends on:** P0-03, P0-04.
 
-- [ ] Implement trusted owner provisioning and the required user, workspace membership, auth_sessions and magic_link_tokens migrations; establish server-side OWNER/CLIENT vocabulary and resource-aware permission helpers.
+- [x] Implement trusted owner provisioning and the required user, workspace membership, auth_sessions and magic_link_tokens migrations; establish server-side OWNER/CLIENT vocabulary and resource-aware permission helpers.
 
-- [ ] Implement owner magic-link request/verification, session bootstrap and logout with cryptographic tokens, hashed storage, expiry, revocation and atomic one-time token consumption plus session creation.
+- [x] Implement owner magic-link request/verification, session bootstrap and logout with cryptographic tokens, hashed storage, expiry, revocation and atomic one-time token consumption plus session creation.
 
-- [ ] Introduce a provider-independent email service with a test adapter and production-capable magic-link delivery; keep tokens out of application logs and return non-enumerating login responses.
+- [x] Introduce a provider-independent email service with a test adapter and production-capable magic-link delivery; keep tokens out of application logs and return non-enumerating login responses.
 
-- [ ] Configure host-only API HttpOnly cookies, Secure in production, deliberate SameSite behavior, credentialed client requests, exact-origin CORS and mutation-origin/CSRF protection; keep the start app out of authenticated session use.
+- [x] Configure host-only API HttpOnly cookies, Secure in production, deliberate SameSite behavior, credentialed client requests, exact-origin CORS and mutation-origin/CSRF protection; keep the start app out of authenticated session use.
 
-- [ ] Add rate limits for login and verification; test expired/replayed tokens, revoked sessions, concurrent verification, unauthorized role assignment and cross-workspace owner access.
+- [x] Add rate limits for login and verification; test expired/replayed tokens, revoked sessions, concurrent verification, unauthorized role assignment and cross-workspace owner access.
 
 **Acceptance:** The bootstrapped owner signs in by email and can sign out; public/client principals cannot access owner APIs, and concurrent token verification creates at most one valid login result.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Local implementation evidence completed 2026-09-11. Drizzle migration
+`0001_auth_access.sql` adds hashed magic-link/session storage, lifecycle constraints, cascades and
+indexed lookup paths; Drizzle check passed and repeat generation reported no schema changes. The
+trusted package-owned provisioning command hardcodes `OWNER`, uses a guarded D1 batch and verifies
+the owner/workspace/membership invariant. A disposable Wrangler D1 smoke applied both migrations,
+created exactly one synthetic owner invariant and proved a repeated provisioning attempt is
+rejected atomically. `@clientflow/auth` now supplies OWNER/CLIENT principals and resource-aware
+workspace permissions, with API loaders rechecking the canonical owner and membership in D1.
+
+The typed `/api/auth` routes implement non-enumerating owner link requests, fragment-delivered
+32-byte tokens, HMAC-SHA-256-only persistence, 15-minute one-time links, fenced atomic consumption
+and session creation, 30-day revocable sessions, bootstrap and idempotent per-session logout. The
+provider-neutral email service has an inspectable test adapter and an escaped HTML/plain-text Resend
+HTTP adapter with idempotency and bounded failure handling. Client-only exact-origin enforcement,
+credentialed CORS, host-only HttpOnly cookie policies, local/production versus workers.dev SameSite
+settings and three Cloudflare rate-limit bindings are configured; `apps/start` retains
+`credentials: "omit"` and is denied every auth route. The minimal client UI covers login, neutral
+delivery confirmation, immediate fragment removal, verification recovery, authenticated owner
+confirmation and logout/query cleanup without exposing owner product routes.
+
+Local gates passed: frozen install, lint plus dependency boundaries, typecheck, 71 Vitest/Workers
+assertions, both disposable D1 smokes, five Playwright checks, production builds, API staging
+deployment dry-run, `wrangler types`, Drizzle check/generate, `git diff --check`, and frontend/build
+secret and server-import scans. The build sanitizer removes Cloudflare Vite's copied local
+`.dev.vars` from the deployable output. Overall P1-01 acceptance and the Phase 0 entry gate remain
+open until the pending P0-04 pull-request workflow succeeds; live Resend-domain delivery and the
+staging migration/provisioning/auth flow are also intentionally unverified. No push, deployment,
+production resource, real owner identity or external email resource was created.
 
 <a id="p1-02"></a>
 

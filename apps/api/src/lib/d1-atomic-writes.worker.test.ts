@@ -8,7 +8,9 @@ if (!db) {
   throw new Error("Workers test environment is missing the DB binding");
 }
 
-const count = async (table: "users" | "workspaces" | "workspace_members") => {
+const count = async (
+  table: "auth_sessions" | "magic_link_tokens" | "users" | "workspaces" | "workspace_members",
+) => {
   const row = await db.prepare(`SELECT count(*) AS count FROM ${table}`).first<{
     count: number;
   }>();
@@ -17,6 +19,8 @@ const count = async (table: "users" | "workspaces" | "workspace_members") => {
 
 beforeEach(async () => {
   await db.batch([
+    db.prepare("DELETE FROM auth_sessions"),
+    db.prepare("DELETE FROM magic_link_tokens"),
     db.prepare("DELETE FROM workspace_members"),
     db.prepare("DELETE FROM workspaces"),
     db.prepare("DELETE FROM users"),

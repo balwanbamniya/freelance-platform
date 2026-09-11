@@ -42,6 +42,30 @@ For a disposable migration/application check that cannot touch normal local stat
 pnpm --filter @clientflow/api run db:smoke:local
 ```
 
+## Owner authentication
+
+Copy `apps/api/.dev.vars.example` to the ignored `apps/api/.dev.vars`, replace both placeholders,
+and use an `AUTH_TOKEN_SECRET` containing at least 32 random characters. The Resend key and the
+configured `EMAIL_FROM` sender require a verified Resend sending domain before real delivery works.
+The API never logs or stores raw magic-link/session tokens.
+
+The synthetic seed already contains the local owner `owner@clientflow.test`; it is intended for
+database and injected-email tests, not real delivery. To bootstrap an empty local database through
+the trusted operator command, omit any role input and provide only these non-secret identity values:
+
+```sh
+OWNER_EMAIL=owner@example.test \
+OWNER_NAME='Example Owner' \
+WORKSPACE_NAME='Example Workspace' \
+WORKSPACE_SLUG='example-workspace' \
+pnpm --filter @clientflow/api run owner:provision -- --env local
+```
+
+Use `--env staging` only against an intentionally empty remote staging database. The command
+hardcodes `OWNER`, creates the identity/workspace/membership in one D1 batch, refuses a second
+workspace, verifies the invariant, and removes its permission-restricted temporary SQL file.
+Production provisioning remains unavailable until the separate production D1 binding exists.
+
 Start all applications with `pnpm dev`, or run them independently:
 
 ```sh
@@ -75,6 +99,7 @@ pnpm --filter @clientflow/client test
 pnpm --filter @clientflow/api run test:unit
 pnpm --filter @clientflow/api run test:workers
 pnpm --filter @clientflow/api run db:smoke:local
+pnpm --filter @clientflow/api run owner:smoke:local
 pnpm --filter @clientflow/e2e run test:local
 pnpm --filter @clientflow/e2e run test:staging
 ```
@@ -108,6 +133,9 @@ and forward-fix rules.
   need a clean disposable proof rather than deleting normal Wrangler state.
 - **CORS fails:** confirm the browser origin exactly matches `APP_ORIGINS` for the selected Worker
   environment and that `VITE_API_URL` names the matching public API origin.
+- **Magic-link requests fail locally:** confirm local D1 migrations are applied, `.dev.vars`
+  contains both required secrets, the request originates from `http://127.0.0.1:5174`, and the
+  configured Resend sender domain is verified.
 - **A value prefixed with `VITE_` contains a secret:** remove it immediately. Vite embeds those
   values into public browser bundles; API credentials belong in ignored `.dev.vars` files or
   deployed Wrangler secrets.

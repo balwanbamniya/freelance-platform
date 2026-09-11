@@ -9,9 +9,33 @@
   "dev": {
     "inspector_port": 9232
   },
-  "vars": {
-    "APP_ORIGINS": "https://start.balwanbamniya.xyz,https://client.balwanbamniya.xyz"
+  "secrets": {
+    "required": ["AUTH_TOKEN_SECRET", "RESEND_API_KEY"]
   },
+  "vars": {
+    "APP_ORIGINS": "https://start.balwanbamniya.xyz,https://client.balwanbamniya.xyz",
+    "AUTH_COOKIE_SAME_SITE": "Lax",
+    "AUTH_COOKIE_SECURE": "true",
+    "CLIENT_APP_ORIGIN": "https://client.balwanbamniya.xyz",
+    "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>"
+  },
+  "ratelimits": [
+    {
+      "name": "AUTH_EMAIL_RATE_LIMIT",
+      "namespace_id": "11001",
+      "simple": { "limit": 3, "period": 60 }
+    },
+    {
+      "name": "AUTH_IP_RATE_LIMIT",
+      "namespace_id": "11002",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "AUTH_VERIFY_RATE_LIMIT",
+      "namespace_id": "11003",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
   "observability": {
     "enabled": true,
     "logs": {
@@ -22,9 +46,33 @@
   "upload_source_maps": true,
   "env": {
     "local": {
-      "vars": {
-        "APP_ORIGINS": "http://127.0.0.1:5173,http://127.0.0.1:5174"
+      "secrets": {
+        "required": ["AUTH_TOKEN_SECRET", "RESEND_API_KEY"]
       },
+      "vars": {
+        "APP_ORIGINS": "http://127.0.0.1:5173,http://127.0.0.1:5174",
+        "AUTH_COOKIE_SAME_SITE": "Lax",
+        "AUTH_COOKIE_SECURE": "false",
+        "CLIENT_APP_ORIGIN": "http://127.0.0.1:5174",
+        "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>"
+      },
+      "ratelimits": [
+        {
+          "name": "AUTH_EMAIL_RATE_LIMIT",
+          "namespace_id": "11101",
+          "simple": { "limit": 3, "period": 60 }
+        },
+        {
+          "name": "AUTH_IP_RATE_LIMIT",
+          "namespace_id": "11102",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "AUTH_VERIFY_RATE_LIMIT",
+          "namespace_id": "11103",
+          "simple": { "limit": 20, "period": 60 }
+        }
+      ],
       "d1_databases": [
         {
           "binding": "DB",
@@ -35,9 +83,33 @@
       ]
     },
     "staging": {
-      "vars": {
-        "APP_ORIGINS": "https://clientflow-start-staging.balwanbstudio.workers.dev,https://clientflow-client-staging.balwanbstudio.workers.dev"
+      "secrets": {
+        "required": ["AUTH_TOKEN_SECRET", "RESEND_API_KEY"]
       },
+      "vars": {
+        "APP_ORIGINS": "https://clientflow-start-staging.balwanbstudio.workers.dev,https://clientflow-client-staging.balwanbstudio.workers.dev",
+        "AUTH_COOKIE_SAME_SITE": "None",
+        "AUTH_COOKIE_SECURE": "true",
+        "CLIENT_APP_ORIGIN": "https://clientflow-client-staging.balwanbstudio.workers.dev",
+        "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>"
+      },
+      "ratelimits": [
+        {
+          "name": "AUTH_EMAIL_RATE_LIMIT",
+          "namespace_id": "11201",
+          "simple": { "limit": 3, "period": 60 }
+        },
+        {
+          "name": "AUTH_IP_RATE_LIMIT",
+          "namespace_id": "11202",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "AUTH_VERIFY_RATE_LIMIT",
+          "namespace_id": "11203",
+          "simple": { "limit": 20, "period": 60 }
+        }
+      ],
       "d1_databases": [
         {
           "binding": "DB",

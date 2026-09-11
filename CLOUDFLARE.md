@@ -49,8 +49,8 @@ Do not add `--remote` to local commands.
 
 | Environment | Worker/API origins | Relational data | Future files/email/Turnstile |
 | ----------- | ------------------ | --------------- | ---------------------------- |
-| Local | `127.0.0.1` ports 5173, 5174 and 8787 | local Wrangler D1 state | local fakes or ignored `.dev.vars` only |
-| Staging | `clientflow-{start,client,api}-staging.balwanbstudio.workers.dev` | `clientflow-staging` | separate non-production resources when activated |
+| Local | `127.0.0.1` ports 5173, 5174 and 8787 | local Wrangler D1 state | Resend/auth secrets in ignored `.dev.vars` |
+| Staging | `clientflow-{start,client,api}-staging.balwanbstudio.workers.dev` | `clientflow-staging` | separate Resend key and auth secret |
 | Production | `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and `api.balwanbamniya.xyz` | separate production D1, not created yet | separate private production resources when activated |
 
 Bindings and secrets belong only to `apps/api`:
@@ -58,9 +58,11 @@ Bindings and secrets belong only to `apps/api`:
 - `DB` is the D1 binding.
 - `FILES` will be the private R2 binding when file workflows ship; R2 is currently disabled and no
   bucket is part of this foundation.
-- `TURNSTILE_SECRET`, `EMAIL_API_KEY` and `MAGIC_LINK_SECRET` will be API-only secrets when their
-  features activate. Email remains provider-neutral; provider selection and sender configuration
-  are added with the email service.
+- `AUTH_TOKEN_SECRET` and `RESEND_API_KEY` are required API-only secrets. The domain service remains
+  provider-neutral; Resend is the production HTTP adapter. `TURNSTILE_SECRET` remains deferred.
+- `AUTH_EMAIL_RATE_LIMIT`, `AUTH_IP_RATE_LIMIT` and `AUTH_VERIFY_RATE_LIMIT` are Cloudflare
+  rate-limit bindings. Their counters are permissive and location-scoped, not billing/accounting
+  primitives; stronger global abuse controls remain scheduled for P5.
 
 `APP_ORIGINS`, `VITE_API_URL` and the future `VITE_TURNSTILE_SITE_KEY` are public configuration.
 Anything named `VITE_*` is embedded in browser assets and must never contain credentials. Local API
@@ -68,12 +70,20 @@ secrets go in `apps/api/.dev.vars`; choose `.dev.vars`, not a parallel `.env` fi
 are entered interactively, for example:
 
 ```sh
-pnpm --filter @clientflow/api exec wrangler secret put TURNSTILE_SECRET --env staging
-pnpm --filter @clientflow/api exec wrangler secret put EMAIL_API_KEY --env staging
+pnpm --filter @clientflow/api exec wrangler secret put AUTH_TOKEN_SECRET --env staging
+pnpm --filter @clientflow/api exec wrangler secret put RESEND_API_KEY --env staging
 ```
 
 Do not commit `.dev.vars`, `.env` files, database exports, SQLite files, secrets, tokens or customer
 records. Do not add future secrets to Wrangler `vars`, frontend variables, logs, fixtures or tests.
+The API build removes the Cloudflare Vite preview copy of `.dev.vars` before a build can be used by
+the deployment dry-run or deploy scripts.
+
+`CLIENT_APP_ORIGIN`, `EMAIL_FROM`, `AUTH_COOKIE_SECURE` and `AUTH_COOKIE_SAME_SITE` are public API
+configuration. Local and production use `SameSite=Lax`; the separate `workers.dev` staging hosts
+require `SameSite=None; Secure`. Every cookie is HttpOnly, host-only (no `Domain`) and restricted to
+`Path=/`. Every auth route requires the exact client origin, so the separately allowed start origin
+cannot request, verify, inspect or terminate sessions.
 
 ## Deployment
 

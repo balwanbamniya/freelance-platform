@@ -50,14 +50,21 @@ try {
         (SELECT count(*) FROM users) AS users,
         (SELECT count(*) FROM workspaces) AS workspaces,
         (SELECT count(*) FROM workspace_members) AS memberships,
+        (SELECT count(*) FROM auth_sessions) AS auth_sessions,
+        (SELECT count(*) FROM magic_link_tokens) AS magic_link_tokens,
         (SELECT count(*) FROM pragma_foreign_key_check) AS foreign_key_violations,
         (SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN (
           'users_email_unique',
           'workspaces_slug_unique',
           'workspaces_owner_user_id_idx',
           'workspace_members_user_role_idx'
+          ,'auth_sessions_token_hash_unique'
+          ,'auth_sessions_user_expires_at_idx'
+          ,'magic_link_tokens_token_hash_unique'
+          ,'magic_link_tokens_consumed_session_id_unique'
+          ,'magic_link_tokens_user_purpose_created_at_idx'
         )) AS expected_indexes,
-        (SELECT count(*) FROM d1_migrations WHERE name = '0000_baseline_identity.sql') AS migrations;`,
+        (SELECT count(*) FROM d1_migrations WHERE name IN ('0000_baseline_identity.sql', '0001_auth_access.sql')) AS migrations;`,
     ],
     { json: true },
   );
@@ -67,9 +74,11 @@ try {
     users: 2,
     workspaces: 1,
     memberships: 2,
+    auth_sessions: 0,
+    magic_link_tokens: 0,
     foreign_key_violations: 0,
-    expected_indexes: 4,
-    migrations: 1,
+    expected_indexes: 9,
+    migrations: 2,
   };
 
   for (const [column, value] of Object.entries(expected)) {

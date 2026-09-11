@@ -518,17 +518,21 @@ Client login form
 
 Client clicks URL
   |
+  | token remains in client URL fragment and is removed immediately
   v
-/api/auth/magic-link/verify?token=...
+client.<domain>/auth/verify#token=...
+  |
+  | POST token body with credentials
+  v
+/api/auth/magic-link/verify
   |
   +-- hash supplied token
   +-- find unconsumed valid token
-  +-- consume token atomically
-  +-- create session with random raw token
+  +-- consume token and create session in one fenced D1 batch
   +-- persist session token hash
   +-- Set-Cookie HttpOnly/Secure
   v
-client.<domain>/dashboard
+client.<domain>/
 ```
 
 Subsequent API request:
@@ -765,10 +769,16 @@ DB                 # D1 binding
 FILES              # R2 binding
 ```
 
-Secrets such as `EMAIL_API_KEY`, `MAGIC_LINK_SECRET` and `TURNSTILE_SECRET` are managed outside
+Secrets such as `RESEND_API_KEY`, `AUTH_TOKEN_SECRET` and `TURNSTILE_SECRET` are managed outside
 source control through Cloudflare secret bindings (and local ignored `.dev.vars` where needed).
 Never add them to `vars`, `VITE_*`, logs, tests or committed environment files. Prefer Cloudflare
 bindings/secrets over committed environment files.
+
+P1-01 uses `CLIENT_APP_ORIGIN` to restrict every authentication route separately from the wider
+`APP_ORIGINS` CORS allowlist, keeping `apps/start` out of authenticated session use. `EMAIL_FROM`, `AUTH_COOKIE_SECURE` and
+`AUTH_COOKIE_SAME_SITE` are public runtime policy. The session cookie omits `Domain`, is HttpOnly,
+uses `Path=/`, and is Secure outside local HTTP. Staging uses `SameSite=None` because distinct
+`workers.dev` hosts are cross-site; the production custom subdomains use `SameSite=Lax`.
 
 `AppEnv` connects Hono's `Bindings` type to the Wrangler-generated `Cloudflare.Env`. Regenerate `worker-configuration.d.ts` after binding changes; do not maintain a parallel handwritten binding interface.
 
