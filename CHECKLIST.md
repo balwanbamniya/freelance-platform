@@ -100,21 +100,40 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 [Plan and rationale](LONG-TERM-PLAN.md#p0-04) · **Depends on:** P0-01, P0-02, P0-03.
 
-- [ ] Configure unit, Worker integration, React and E2E harnesses with synthetic fixtures and isolated test resources.
+- [x] Configure unit, Worker integration, React and E2E harnesses with synthetic fixtures and isolated test resources.
 
 - [ ] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
 
-- [ ] Add smoke coverage for API errors, database migration/application and frontend rendering; document local setup and CI troubleshooting in the implementation README.
+- [x] Add smoke coverage for API errors, database migration/application and frontend rendering; document local setup and CI troubleshooting in the implementation README.
 
 **Acceptance:** CI passes from a fresh checkout and intentionally failing representative tests fail their respective jobs.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Partial completion verified 2026-09-11. Package-owned Vitest, Cloudflare
+Workers/D1, React Testing Library and Playwright harnesses now run through the root Turbo graph with
+synthetic fixtures and isolated Worker/D1 state. The API transit task regenerates the ignored Worker
+binding declaration, and `db:smoke:local` applies the committed migration to a disposable D1,
+applies the seed twice and verifies 2 users, 1 workspace, 2 memberships, four expected indexes and
+zero foreign-key violations. Unit, React, Worker and Playwright temporary failure probes each exited
+1 and were removed; the committed suites then passed with 39 Vitest/Workers assertions and five
+local Playwright checks. A fresh exported checkout with no generated declaration, dependencies,
+build output, Turbo cache or Wrangler state passed frozen install, lint/boundaries, typecheck, test
+and build. The implementation README documents setup, targeted checks and CI troubleshooting.
+Staging D1 `clientflow-staging` reported no pending migration, the idempotent seed retained the same
+canonical counts with zero foreign-key violations, and API/start/client staging Workers were
+deployed in order as versions `fc00dac7-11f1-4108-8620-36c75c796a48`,
+`493d2b0e-c3dc-4d88-8b5a-8563570f415e` and
+`489e6127-591c-4652-8979-8055075e63b0`. Five staging Playwright checks passed, including SPA
+fallbacks, safe API errors and browser-origin health calls from both frontends. The pull-request and
+selected-branch staging workflows are committed-ready, but the second task and overall acceptance
+remain pending because no authenticated push or GitHub Actions run was authorized or available.
 
 ### Phase 0 completion gate
 
 - [ ] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
 
-**Gate evidence:** Not yet recorded.
+**Gate evidence:** Local fresh-checkout installation, disposable migration/application, all root
+checks and the live synthetic staging frontend-to-API smoke passed 2026-09-11. The gate remains
+unchecked until the new pull-request workflow passes in GitHub Actions.
 
 <a id="phase-1"></a>
 

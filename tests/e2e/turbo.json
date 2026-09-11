@@ -1,0 +1,9 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "cache": false,
+      "dependsOn": ["@clientflow/api#test", "@clientflow/start#test", "@clientflow/client#test"]
+    }
+  }
+}

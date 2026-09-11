@@ -1,0 +1,7 @@
+{
+  "extends": "@clientflow/config/typescript/base",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["fixtures", "specs", "playwright.config.ts"]
+}

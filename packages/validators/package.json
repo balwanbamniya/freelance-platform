@@ -10,7 +10,8 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@clientflow/config": "workspace:*"
+    "@clientflow/config": "workspace:*",
+    "vitest": "catalog:"
   },
   "scripts": {
     "lint": "biome check .",

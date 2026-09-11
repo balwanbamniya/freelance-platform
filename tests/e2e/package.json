@@ -1,0 +1,18 @@
+{
+  "name": "@clientflow/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "test:local": "playwright test",
+    "test:staging": "E2E_TARGET=staging playwright test"
+  },
+  "devDependencies": {
+    "@clientflow/config": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:"
+  }
+}

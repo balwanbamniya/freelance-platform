@@ -931,6 +931,13 @@ full user journeys       -> Playwright
 
 Test data uses synthetic fixtures.
 
+The concrete foundation keeps Node unit tests and React Testing Library suites in their owning
+packages. Worker integration tests use the Cloudflare Vitest plugin with migrations applied to an
+isolated D1 instance. The API also owns a disposable Wrangler smoke that applies migrations and the
+idempotent synthetic seed twice beneath a fresh operating-system temporary directory. Playwright is
+owned by `tests/e2e`; local mode starts all three applications, while staging mode targets the fixed
+non-production Workers without receiving deployment credentials.
+
 Security regression tests are mandatory for access isolation:
 
 ```text
@@ -952,6 +959,13 @@ pnpm build
 ```
 
 E2E can run on selected branches/preview deployments depending on cost and setup.
+
+The concrete GitHub baseline runs the five root commands on pull requests targeting `main` and
+installs only Chromium for the Playwright portion. A separate read-only staging smoke runs manually
+or after pushes to `main`; it verifies already-deployed staging Workers and never deploys resources.
+Generated Worker bindings are an API transit prerequisite, so a fresh checkout does not depend on
+an ignored local declaration. A workflow is not considered verified until GitHub Actions itself has
+completed it successfully.
 
 Turborepo orchestrates tasks; it is not a business architecture layer.
 

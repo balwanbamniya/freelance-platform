@@ -8,12 +8,16 @@ allowBuilds:
   workerd: true
 
 catalog:
+  "@playwright/test": 1.63.0
   "@biomejs/biome": 2.5.12
   "@cloudflare/vite-plugin": 1.54.4
   "@cloudflare/vitest-plugin": 1.1.5
   "@radix-ui/react-dialog": 1.1.23
   "@tanstack/react-query": 5.102.8
   "@tailwindcss/vite": 4.3.3
+  "@testing-library/jest-dom": 7.0.1
+  "@testing-library/react": 16.3.3
+  "@testing-library/user-event": 14.6.7
   "@types/node": 24.13.3
   "@types/react": 19.2.18
   "@types/react-dom": 19.2.7
@@ -24,6 +28,7 @@ catalog:
   drizzle-kit: 0.31.10
   drizzle-orm: 0.45.2
   hono: 4.13.7
+  jsdom: 30.0.1
   react: 19.2.8
   react-dom: 19.2.8
   react-router: 8.3.1

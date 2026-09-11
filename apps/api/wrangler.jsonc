@@ -6,6 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": true,
+  "dev": {
+    "inspector_port": 9232
+  },
   "vars": {
     "APP_ORIGINS": "https://start.balwanbamniya.xyz,https://client.balwanbamniya.xyz"
   },

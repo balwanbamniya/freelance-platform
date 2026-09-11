@@ -117,8 +117,15 @@ order:
    404 contract.
 
 The committed `single-page-application` asset setting provides the frontend navigation fallback.
-No staging Worker is deployed by P0-03; these commands are the reviewed handoff for a later staging
-release.
+P0-04 published the first three staging Workers after the migration and synthetic-seed checks. Run
+the read-only browser smoke without deploying again:
+
+```sh
+pnpm --filter @clientflow/e2e run test:staging
+```
+
+The staging E2E workflow performs the same check manually and after pushes to `main`; it has no
+Cloudflare credentials and cannot mutate resources.
 
 ### Production migration and recovery gate
 

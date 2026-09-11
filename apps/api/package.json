@@ -7,6 +7,7 @@
     "./contract": "./src/contract.ts"
   },
   "scripts": {
+    "transit": "pnpm run cf-typegen",
     "dev": "CLOUDFLARE_ENV=local vite --host 127.0.0.1 --port 8787 --strictPort",
     "build": "vite build",
     "build:staging": "CLOUDFLARE_ENV=staging vite build",
@@ -20,10 +21,11 @@
     "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
     "db:seed:local": "wrangler d1 execute DB --local --env local --file ../../packages/db/seeds/baseline.sql",
     "db:seed:staging": "wrangler d1 execute DB --remote --env staging --file ../../packages/db/seeds/baseline.sql",
+    "db:smoke:local": "node scripts/verify-local-d1.mjs",
     "cf-typegen": "wrangler types",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm run test:unit && pnpm run test:workers",
+    "test": "pnpm run db:smoke:local && pnpm run test:unit && pnpm run test:workers",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:workers": "vitest run --config vitest.workers.config.ts"
   },

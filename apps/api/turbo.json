@@ -1,0 +1,15 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "transit": {
+      "outputs": ["worker-configuration.d.ts"]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/migrations/**",
+        "$TURBO_ROOT$/packages/db/seeds/**"
+      ]
+    }
+  }
+}
