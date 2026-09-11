@@ -123,17 +123,21 @@ canonical counts with zero foreign-key violations, and API/start/client staging 
 deployed in order as versions `fc00dac7-11f1-4108-8620-36c75c796a48`,
 `493d2b0e-c3dc-4d88-8b5a-8563570f415e` and
 `489e6127-591c-4652-8979-8055075e63b0`. Five staging Playwright checks passed, including SPA
-fallbacks, safe API errors and browser-origin health calls from both frontends. The pull-request and
-selected-branch staging workflows are committed-ready, but the second task and overall acceptance
-remain pending because no authenticated push or GitHub Actions run was authorized or available.
+fallbacks, safe API errors and browser-origin health calls from both frontends. GitHub Actions
+subsequently ran `Staging E2E smoke` run `#1` for `feat(e2e): set up end-to-end testing with
+Playwright`; the supplied run evidence shows `Smoke deployed staging applications` succeeded in 58
+seconds, including dependency installation, Chromium installation and the staging smoke step. The
+pull-request workflow is committed-ready, but the second task and overall acceptance remain pending
+until that separate workflow runs the required frozen install, lint, typecheck, test and build jobs.
 
 ### Phase 0 completion gate
 
 - [ ] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
 
 **Gate evidence:** Local fresh-checkout installation, disposable migration/application, all root
-checks and the live synthetic staging frontend-to-API smoke passed 2026-09-11. The gate remains
-unchecked until the new pull-request workflow passes in GitHub Actions.
+checks and the live synthetic staging frontend-to-API smoke passed 2026-09-11. GitHub Actions also
+completed `Staging E2E smoke` run `#1` successfully. The gate remains unchecked until the separate
+pull-request workflow passes the complete required CI command sequence.
 
 <a id="phase-1"></a>
 
