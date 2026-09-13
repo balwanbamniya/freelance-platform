@@ -81,8 +81,9 @@ pnpm --filter @clientflow/client dev
 pnpm --filter @clientflow/api dev
 ```
 
-The local origins are `http://127.0.0.1:5173`, `http://127.0.0.1:5174`, and
-`http://127.0.0.1:8787`. The Worker inspector ports are separately assigned so the three Vite
+The local frontend origins are `http://127.0.0.1:5173`, `http://127.0.0.1:5174`,
+`http://localhost:5173`, and `http://localhost:5174`; the API is `http://127.0.0.1:8787`.
+The Worker inspector ports are separately assigned so the three Vite
 processes can run together.
 
 ## Verification

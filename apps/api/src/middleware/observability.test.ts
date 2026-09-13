@@ -7,7 +7,8 @@ import { requestContext } from "./request-context";
 import { requestLogging } from "./request-logging";
 import { securityHeaders } from "./security-headers";
 
-const allowedOrigins = "http://127.0.0.1:5173,http://127.0.0.1:5174";
+const allowedOrigins =
+  "http://127.0.0.1:5173,http://127.0.0.1:5174,http://localhost:5173,http://localhost:5174";
 const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function createTestApp() {
@@ -84,7 +85,12 @@ describe("request context and security headers", () => {
 });
 
 describe("exact-origin CORS", () => {
-  it.each(["http://127.0.0.1:5173", "http://127.0.0.1:5174"])(
+  it.each([
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+    "http://localhost:5173",
+    "http://localhost:5174",
+  ])(
     "allows the configured frontend origin %s",
     async (origin) => {
       const response = await request("/proposals/token", { headers: { Origin: origin } });
