@@ -206,15 +206,15 @@ production resource, real owner identity or external email resource was created.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-02) · **Depends on:** P0-02.
 
-- [ ] Build /start, /inquiry and /inquiry/success with project type, dynamic requirements, integrations, design readiness, auth/payment needs, budget, timeline and contact/context fields.
+- [x] Build /start, /inquiry and /inquiry/success with project type, dynamic requirements, integrations, design readiness, auth/payment needs, budget, timeline and contact/context fields.
 
-- [ ] Implement shared bounded field validation, normalized email/URLs and pure rule-based scoring with explanatory reasons; show accessible field errors, step progress and clear next steps.
+- [x] Implement shared bounded field validation, normalized email/URLs and pure rule-based scoring with explanatory reasons; show accessible field errors, step progress and clear next steps.
 
-- [ ] Test branching, back/forward navigation, preserved entered values, scoring boundaries, failed submission recovery and keyboard/mobile interaction.
+- [x] Test branching, back/forward navigation, preserved entered values, scoring boundaries, failed submission recovery and keyboard/mobile interaction.
 
 **Acceptance:** A prospect completes the wizard on mobile or desktop; all branch inputs validate and scoring results are reproducible and explained.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented 2026-09-13. Canonical bounded inquiry validation and deterministic, reasoned scoring live in `@clientflow/validators`; the feature-local `apps/start` wizard uses them across all steps. Focused tests cover all five project-type branches, keyboard use, associated error focus, navigation/value preservation, normalization, scoring boundaries and failed-completion recovery. Local desktop and 390×844 mobile browser smoke checks rendered the wizard, advanced the web-application branch, and reported no console errors. Playwright also verifies `/start`, `/inquiry`, and the start-app SPA fallback. `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` passed locally. P1-03 remains responsible for replacing the temporary completion handler with the protected, persisted `POST /api/inquiries` flow; this item does not claim lead creation, Turnstile verification or server-side persistence.
 
 <a id="p1-03"></a>
 

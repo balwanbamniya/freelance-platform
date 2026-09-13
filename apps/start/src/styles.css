@@ -15,17 +15,9 @@ body {
   min-height: 100vh;
 }
 
-main {
-  box-sizing: border-box;
-  width: min(44rem, calc(100% - 2rem));
-  margin: 20vh auto 0;
-  padding: 2rem;
-  border: 1px solid #dce2ed;
-  border-radius: 1rem;
-  background: #ffffff;
-  box-shadow: 0 1rem 3rem rgb(23 32 51 / 8%);
-}
-
-h1 {
-  margin-block: 0.5rem;
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }

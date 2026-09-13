@@ -1,6 +1,8 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { AppShell } from "../components/app-shell";
 import { HomePage } from "../features/home/home-page";
+import { InquiryPage } from "../features/inquiry/inquiry-page";
+import { InquirySuccessPage } from "../features/inquiry/inquiry-success-page";
 import { NotFoundPage } from "../features/not-found/not-found-page";
 
 export const router = createBrowserRouter([
@@ -9,7 +11,19 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
+        element: <Navigate replace to="/start" />,
+      },
+      {
+        path: "start",
         Component: HomePage,
+      },
+      {
+        path: "inquiry",
+        Component: InquiryPage,
+      },
+      {
+        path: "inquiry/success",
+        Component: InquirySuccessPage,
       },
       {
         path: "*",
