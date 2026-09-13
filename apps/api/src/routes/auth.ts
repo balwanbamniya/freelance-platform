@@ -1,0 +1,101 @@
+import { magicLinkRequest, magicLinkVerification } from "@clientflow/validators";
+import { Hono } from "hono";
+import type { AppEnv } from "../env";
+import { generateOpaqueToken, hashAuthToken } from "../lib/auth-tokens";
+import { databaseBinding } from "../lib/bindings";
+import { RateLimited } from "../lib/errors";
+import { logEmailDeliveryFailed } from "../lib/operational-log";
+import { parseJson } from "../lib/request-validation";
+import { clearSessionCookie, readSessionCookie, writeSessionCookie } from "../lib/session-cookie";
+import { clientOrigin, requireClientAppOrigin } from "../middleware/auth-origin";
+import { authSecret, createSessionAuthentication } from "../middleware/session-auth";
+import { issueOwnerMagicLink, revokeSession, verifyOwnerMagicLink } from "../services/auth.service";
+import {
+  type AuthRateLimit,
+  cloudflareAuthRateLimit,
+  requestIp,
+} from "../services/auth-rate-limit.service";
+import { createResendEmailService, type EmailService } from "../services/email.service";
+
+const acceptedResponse = {
+  message: "If an eligible account exists, a sign-in link has been sent.",
+} as const;
+
+export type AuthRouteDependencies = {
+  emailService?: EmailService;
+  generateToken?: () => string;
+  now?: () => number;
+  rateLimit?: AuthRateLimit;
+};
+
+export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
+  const generateToken = dependencies.generateToken ?? generateOpaqueToken;
+  const now = dependencies.now ?? Date.now;
+  const rateLimit = dependencies.rateLimit ?? cloudflareAuthRateLimit;
+
+  return new Hono<AppEnv>()
+    .use("*", createSessionAuthentication(now))
+    .post("/magic-link", async (context) => {
+      requireClientAppOrigin(context);
+      const input = await parseJson(context.req.raw, magicLinkRequest);
+      const secret = authSecret(context.env);
+      const [emailAllowed, ipAllowed] = await Promise.all([
+        rateLimit(context, "email", await hashAuthToken(input.email, secret)),
+        rateLimit(context, "ip", requestIp(context)),
+      ]);
+
+      if (!emailAllowed || !ipAllowed) {
+        throw new RateLimited();
+      }
+
+      const result = await issueOwnerMagicLink({
+        clientOrigin: clientOrigin(context.env),
+        database: databaseBinding(context.env),
+        email: input.email,
+        emailService: dependencies.emailService ?? createResendEmailService(context.env),
+        generateToken,
+        now: now(),
+        secret,
+      });
+
+      if (result.deliveryFailed) {
+        logEmailDeliveryFailed(context);
+      }
+
+      return context.json(acceptedResponse, 202);
+    })
+    .post("/magic-link/verify", async (context) => {
+      requireClientAppOrigin(context);
+
+      if (!(await rateLimit(context, "verification", requestIp(context)))) {
+        throw new RateLimited();
+      }
+
+      const input = await parseJson(context.req.raw, magicLinkVerification);
+      const result = await verifyOwnerMagicLink({
+        database: databaseBinding(context.env),
+        generateToken,
+        now: now(),
+        rawToken: input.token,
+        secret: authSecret(context.env),
+      });
+
+      writeSessionCookie(context, result.rawSessionToken, result.expiresAt);
+      return context.json(result.session);
+    })
+    .get("/session", (context) => {
+      requireClientAppOrigin(context);
+      return context.json(context.get("session") ?? { authenticated: false });
+    })
+    .post("/logout", async (context) => {
+      requireClientAppOrigin(context);
+      const rawToken = readSessionCookie(context);
+
+      if (rawToken) {
+        await revokeSession(databaseBinding(context.env), rawToken, authSecret(context.env), now());
+      }
+
+      clearSessionCookie(context);
+      return context.body(null, 204);
+    });
+}

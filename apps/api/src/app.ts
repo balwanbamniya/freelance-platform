@@ -5,17 +5,24 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { requestContext } from "./middleware/request-context";
 import { requestLogging } from "./middleware/request-logging";
 import { securityHeaders } from "./middleware/security-headers";
+import { type AuthRouteDependencies, createAuthRoutes } from "./routes/auth";
 import { systemRoutes } from "./routes/system";
 
-const compositionRoot = new Hono<AppEnv>();
+export function createApp(dependencies: AuthRouteDependencies = {}) {
+  const compositionRoot = new Hono<AppEnv>();
 
-compositionRoot.use("*", requestContext);
-compositionRoot.use("*", securityHeaders);
-compositionRoot.use("*", requestLogging);
-compositionRoot.use("*", apiCors);
-compositionRoot.onError(errorHandler);
-compositionRoot.notFound(notFoundHandler);
+  compositionRoot.use("*", requestContext);
+  compositionRoot.use("*", securityHeaders);
+  compositionRoot.use("*", requestLogging);
+  compositionRoot.use("*", apiCors);
+  compositionRoot.onError(errorHandler);
+  compositionRoot.notFound(notFoundHandler);
 
-export const app = compositionRoot.route("/", systemRoutes);
+  return compositionRoot
+    .route("/", systemRoutes)
+    .route("/api/auth", createAuthRoutes(dependencies));
+}
+
+export const app = createApp();
 
 export type AppType = typeof app;

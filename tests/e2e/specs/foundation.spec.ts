@@ -15,7 +15,7 @@ test("start shell renders its root and SPA fallback", async ({ page }) => {
 
 test("client shell renders its root and SPA fallback", async ({ page }) => {
   await page.goto(targets.client);
-  await expect(page.getByRole("heading", { name: "Client app scaffold" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to ClientFlow" })).toBeVisible();
   await expect(page.locator("header")).toContainText("ClientFlow");
 
   const fallbackResponse = await page.goto(`${targets.client}/projects/synthetic-project`);

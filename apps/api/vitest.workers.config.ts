@@ -13,6 +13,8 @@ export default defineConfig({
       },
       miniflare: {
         bindings: {
+          AUTH_TOKEN_SECRET: "synthetic-auth-secret-at-least-32-characters",
+          RESEND_API_KEY: "re_synthetic_test_key",
           TEST_MIGRATIONS: await readD1Migrations(migrationsPath),
         },
       },

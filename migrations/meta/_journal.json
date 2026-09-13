@@ -8,6 +8,13 @@
       "when": 1789010203370,
       "tag": "0000_baseline_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1789121751699,
+      "tag": "0001_auth_access",
+      "breakpoints": true
     }
   ]
 }

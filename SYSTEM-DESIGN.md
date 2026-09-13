@@ -761,11 +761,13 @@ auth_sessions
 ```text
 magic_link_tokens
 - id
-- email or user_id
+- user_id
 - token_hash
 - purpose
 - expires_at
 - consumed_at?
+- consumed_session_id?
+- revoked_at?
 - created_at
 ```
 
@@ -827,7 +829,7 @@ POST   /api/public/proposals/:token/accept
 POST   /api/public/proposals/:token/request-changes
 
 POST   /api/auth/magic-link
-GET    /api/auth/magic-link/verify
+POST   /api/auth/magic-link/verify
 POST   /api/auth/logout
 GET    /api/auth/session
 

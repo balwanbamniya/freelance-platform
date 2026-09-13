@@ -86,8 +86,13 @@ updates in the Workers runtime.
 
 `users` are authenticated identities. `workspaces.owner_user_id` names the workspace's canonical
 owner, while `workspace_members` records internal access as `OWNER` or `FREELANCER`. Trusted owner
-provisioning must create the workspace and matching `OWNER` membership atomically; this is deferred
-to P1-01.
+provisioning creates the user, workspace and matching `OWNER` membership through the package-owned
+`owner:provision` command. It uses one guarded D1 batch, refuses a second workspace and never accepts
+a caller-selected role.
+
+`magic_link_tokens` stores only HMAC-SHA-256 token derivatives, purpose, expiry, revocation and the
+one-time consumption/session fence. `auth_sessions` stores only hashed bearer values with expiry and
+revocation. Both tables cascade when their user identity is deleted; no raw token belongs in D1.
 
 All future customer-bearing records must resolve to a workspace directly or through a constrained
 parent:
