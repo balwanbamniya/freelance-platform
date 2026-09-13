@@ -102,13 +102,13 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 - [x] Configure unit, Worker integration, React and E2E harnesses with synthetic fixtures and isolated test resources.
 
-- [ ] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
+- [x] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
 
 - [x] Add smoke coverage for API errors, database migration/application and frontend rendering; document local setup and CI troubleshooting in the implementation README.
 
-**Acceptance:** CI passes from a fresh checkout and intentionally failing representative tests fail their respective jobs.
+**Acceptance:** Complete. CI passes from a fresh checkout and intentionally failing representative tests fail their respective jobs.
 
-**Evidence / blockers:** Partial completion verified 2026-09-11. Package-owned Vitest, Cloudflare
+**Evidence / blockers:** Completed 2026-09-13. Package-owned Vitest, Cloudflare
 Workers/D1, React Testing Library and Playwright harnesses now run through the root Turbo graph with
 synthetic fixtures and isolated Worker/D1 state. The API transit task regenerates the ignored Worker
 binding declaration, and `db:smoke:local` applies the committed migration to a disposable D1,
@@ -127,17 +127,21 @@ fallbacks, safe API errors and browser-origin health calls from both frontends. 
 subsequently ran `Staging E2E smoke` run `#1` for `feat(e2e): set up end-to-end testing with
 Playwright`; the supplied run evidence shows `Smoke deployed staging applications` succeeded in 58
 seconds, including dependency installation, Chromium installation and the staging smoke step. The
-pull-request workflow is committed-ready, but the second task and overall acceptance remain pending
-until that separate workflow runs the required frozen install, lint, typecheck, test and build jobs.
+separate `Pull request verification / Install, verify, test, and build (pull_request)` check then
+completed successfully for pull request `Feat/inquiry owner lead management #1`, covering the
+required frozen install, lint, typecheck, test and build sequence. This closes the second task and
+the P0-04 acceptance gate.
 
 ### Phase 0 completion gate
 
-- [ ] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
+- [x] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
 
-**Gate evidence:** Local fresh-checkout installation, disposable migration/application, all root
-checks and the live synthetic staging frontend-to-API smoke passed 2026-09-11. GitHub Actions also
-completed `Staging E2E smoke` run `#1` successfully. The gate remains unchecked until the separate
-pull-request workflow passes the complete required CI command sequence.
+**Gate evidence:** Completed 2026-09-13. Local fresh-checkout installation, disposable
+migration/application, all root checks and the live synthetic staging frontend-to-API smoke passed
+2026-09-11. GitHub Actions completed `Staging E2E smoke` run `#1` successfully, and the separate
+pull-request workflow subsequently passed the complete required frozen install, lint, typecheck,
+test and build command sequence for pull request `Feat/inquiry owner lead management #1`. All Phase
+0 workstreams and the completion gate are closed.
 
 <a id="phase-1"></a>
 
