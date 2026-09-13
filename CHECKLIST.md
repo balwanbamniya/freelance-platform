@@ -240,17 +240,17 @@ production resource, real owner identity or external email resource was created.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-04) · **Depends on:** P1-01, P1-03.
 
-- [ ] Implement owner lead list/detail APIs and /admin, /admin/leads and /admin/leads/:leadId with bounded pagination, brief/score display and controlled INQUIRY, QUALIFIED and DISCOVERY transitions plus DISQUALIFIED/LOST outcomes.
+- [x] Implement owner lead list/detail APIs and /admin, /admin/leads and /admin/leads/:leadId with bounded pagination, brief/score display and controlled INQUIRY, QUALIFIED and DISCOVERY transitions plus DISQUALIFIED/LOST outcomes.
 
-- [ ] Record qualification and other implemented lifecycle changes with activity; reserve proposal-driven states for Phase 3 instead of allowing arbitrary status edits.
+- [x] Record qualification and other implemented lifecycle changes with activity; reserve proposal-driven states for Phase 3 instead of allowing arbitrary status edits.
 
-- [ ] Connect mutations to scoped TanStack Query keys and invalidation; implement loading, empty, success and error states.
+- [x] Connect mutations to scoped TanStack Query keys and invalidation; implement loading, empty, success and error states.
 
-- [ ] Add UI/integration coverage for owner workflow, illegal transitions and cross-workspace IDs; add a Playwright inquiry-to-owner-qualification journey.
+- [x] Add UI/integration coverage for owner workflow, illegal transitions and cross-workspace IDs; add a Playwright inquiry-to-owner-qualification journey.
 
 **Acceptance:** The owner can review and qualify a submitted lead with accurate activity; unauthenticated, client and foreign-workspace requests cannot read or modify it.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented 2026-09-13. Migration `0003_serious_microchip.sql`, Drizzle schema and strict shared validators add the five P1 lead states, bounded pagination inputs and lifecycle activity vocabulary while rejecting proposal-driven states. Owner-only `/api/admin/leads` list/detail/status routes validate live workspace ownership, use stable `(created_at, id)` cursor pagination, return full normalized brief/score/activity detail, conceal foreign lead IDs as not found and commit conditional status/activity changes atomically. Worker coverage verifies pagination, detail mapping, concurrent qualification, illegal transitions, activity rollback, actor attribution, unauthenticated/client access, revoked membership and cross-workspace isolation. The `/admin` lead console uses the single typed Hono client, workspace-scoped TanStack Query keys and accessible loading, empty, error, success, pagination and terminal states; 11 client tests pass. The local Playwright suite passes all 8 journeys, including protected inquiry submission on desktop/mobile and a synthetic cross-app inquiry-to-owner-qualification flow with updated activity. `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, Drizzle check, Worker type generation, local migration/provisioning smoke and API/client staging deployment dry-runs pass. The Phase 1 staging gate remains unchecked: migration/deployment, live Turnstile/email configuration and an authenticated staging smoke were intentionally not performed or claimed.
 
 ### Phase 1 completion gate
 

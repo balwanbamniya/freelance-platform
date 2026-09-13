@@ -249,6 +249,11 @@ DECLINED
 
 State transitions must be validated by backend business logic.
 
+P1 owner actions are deliberately forward-only: `INQUIRY` may become `QUALIFIED`,
+`DISQUALIFIED`, or `LOST`; `QUALIFIED` may become `DISCOVERY` or `LOST`; and `DISCOVERY`
+may become `LOST`. Terminal outcomes cannot be reopened. Proposal-driven states remain owned by
+the later proposal workflow rather than a generic lead status editor.
+
 ## 5.3 Proposal Creation and Public Viewing
 
 The owner creates a structured proposal from the lead.

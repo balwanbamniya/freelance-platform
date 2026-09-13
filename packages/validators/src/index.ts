@@ -19,4 +19,15 @@ export {
   scoreInquiry,
   timelines,
 } from "./inquiry";
+export {
+  type LeadListQuery,
+  type LeadStatus,
+  type LeadStatusCommand,
+  leadIdParam,
+  leadListQuery,
+  leadStatus,
+  leadStatusCommand,
+  leadStatuses,
+  leadWorkspaceQuery,
+} from "./lead";
 export { type BoundedTextOptions, optionalText, requiredText } from "./text";

@@ -1,6 +1,6 @@
 import { Button } from "@clientflow/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { logout } from "../auth/auth-api";
 import { sessionQueryKey, useSession } from "../auth/auth-query";
 
@@ -39,6 +39,7 @@ export function HomePage() {
       <p>
         Workspace: <strong>{session.data.workspaces[0]?.name}</strong>
       </p>
+      <Link to="/admin">Open owner console</Link>
       {signOut.error ? (
         <p className="form-error" role="alert">
           {signOut.error.message}

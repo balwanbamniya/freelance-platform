@@ -19,6 +19,7 @@ const migrationSql = [
   "0000_baseline_identity.sql",
   "0001_auth_access.sql",
   "0002_add_inquiries.sql",
+  "0003_serious_microchip.sql",
 ]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
@@ -158,7 +159,10 @@ describe("baseline identity migration", () => {
       );
 
       insertInquiry.run("inquiry-main", "workspace-main", "INQUIRY");
-      expect(() => insertInquiry.run("inquiry-status", "workspace-main", "QUALIFIED")).toThrow();
+      insertInquiry.run("inquiry-status", "workspace-main", "QUALIFIED");
+      expect(() =>
+        insertInquiry.run("inquiry-proposal", "workspace-main", "PROPOSAL_SENT"),
+      ).toThrow();
       expect(() =>
         database
           .prepare("UPDATE inquiries SET contact_email = ? WHERE id = ?")
@@ -196,11 +200,18 @@ describe("baseline identity migration", () => {
           ),
       ).toThrow();
 
-      expect(inquiryStatuses).toEqual(["INQUIRY"]);
+      expect(inquiryStatuses).toEqual([
+        "INQUIRY",
+        "QUALIFIED",
+        "DISCOVERY",
+        "DISQUALIFIED",
+        "LOST",
+      ]);
       expect(inquiryComplexities).toEqual(["LOW", "MEDIUM", "HIGH"]);
       expect(inquiryEngagements).toContain("discovery required");
       expect(activityActorTypes).toEqual(["PUBLIC", "AUTHENTICATED", "SYSTEM"]);
       expect(activityEventTypes).toContain("INQUIRY_CREATED");
+      expect(activityEventTypes).toContain("LEAD_DISCOVERY_STARTED");
     });
   });
 

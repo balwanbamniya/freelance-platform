@@ -3,7 +3,13 @@ import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-cor
 import { idColumn, timestampColumns } from "./columns";
 import { workspaces } from "./workspaces";
 
-export const inquiryStatuses = ["INQUIRY"] as const;
+export const inquiryStatuses = [
+  "INQUIRY",
+  "QUALIFIED",
+  "DISCOVERY",
+  "DISQUALIFIED",
+  "LOST",
+] as const;
 export type InquiryStatus = (typeof inquiryStatuses)[number];
 
 export const inquiryComplexities = ["LOW", "MEDIUM", "HIGH"] as const;
@@ -117,7 +123,10 @@ export const inquiries = sqliteTable(
       "inquiries_score_reasons_json_check",
       sql`json_valid(${table.scoreReasonsJson}) and json_type(${table.scoreReasonsJson}) = 'array' and length(${table.scoreReasonsJson}) <= 4096`,
     ),
-    check("inquiries_status_check", sql`${table.status} = 'INQUIRY'`),
+    check(
+      "inquiries_status_check",
+      sql`${table.status} in ('INQUIRY', 'QUALIFIED', 'DISCOVERY', 'DISQUALIFIED', 'LOST')`,
+    ),
   ],
 );
 
