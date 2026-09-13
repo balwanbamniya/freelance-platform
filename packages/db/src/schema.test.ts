@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
+  activityActorTypes,
+  activityEventTypes,
   createId,
+  inquiryComplexities,
+  inquiryEngagements,
+  inquiryStatuses,
   magicLinkPurposes,
   type NewUser,
   type NewWorkspace,
@@ -10,7 +15,12 @@ import {
   workspaceMemberRoles,
 } from "./index";
 
-const migrationSql = ["0000_baseline_identity.sql", "0001_auth_access.sql"]
+const migrationSql = [
+  "0000_baseline_identity.sql",
+  "0001_auth_access.sql",
+  "0002_add_inquiries.sql",
+  "0003_serious_microchip.sql",
+]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
 
@@ -89,7 +99,9 @@ describe("baseline identity migration", () => {
         .map((row) => row.name);
 
       expect(tables).toEqual([
+        "activity_events",
         "auth_sessions",
+        "inquiries",
         "magic_link_tokens",
         "users",
         "workspace_members",
@@ -113,14 +125,93 @@ describe("baseline identity migration", () => {
         expect.arrayContaining([
           "users_email_unique",
           "auth_sessions_token_hash_unique",
+          "activity_events_inquiry_created_at_id_idx",
+          "activity_events_workspace_created_at_id_idx",
           "auth_sessions_user_expires_at_idx",
           "magic_link_tokens_token_hash_unique",
           "magic_link_tokens_user_purpose_created_at_idx",
+          "inquiries_workspace_email_created_at_idx",
+          "inquiries_workspace_status_created_at_idx",
           "workspaces_slug_unique",
           "workspaces_owner_user_id_idx",
           "workspace_members_user_role_idx",
         ]),
       );
+    });
+  });
+
+  it("constrains inquiry ownership, workflow state, JSON, and activity actors", () => {
+    withDatabase((database) => {
+      insertUser(database, "user-owner", "owner@example.test");
+      insertWorkspace(database, "workspace-main", "user-owner", "main");
+      insertMembership(database, "workspace-main", "user-owner", "OWNER");
+
+      const insertInquiry = database.prepare(
+        `INSERT INTO inquiries
+          (id, workspace_id, contact_name, contact_email, project_type, project_summary,
+           requirements_json, integrations_json, design_readiness, requires_authentication,
+           requires_payments, budget_range, timeline, reference_urls_json, score_points,
+           score_complexity, score_engagement, score_reasons_json, status)
+         VALUES (?, ?, 'Ada Lovelace', 'ada@example.test', 'website',
+          'A sufficiently detailed synthetic project brief.', '["marketing-site"]', '[]',
+          'ready', 0, 0, '2k-5k', 'flexible', '[]', 0, 'LOW', '2-3 weeks',
+          '["The brief has a focused initial scope."]', ?)`,
+      );
+
+      insertInquiry.run("inquiry-main", "workspace-main", "INQUIRY");
+      insertInquiry.run("inquiry-status", "workspace-main", "QUALIFIED");
+      expect(() =>
+        insertInquiry.run("inquiry-proposal", "workspace-main", "PROPOSAL_SENT"),
+      ).toThrow();
+      expect(() =>
+        database
+          .prepare("UPDATE inquiries SET contact_email = ? WHERE id = ?")
+          .run(" ADA@EXAMPLE.TEST ", "inquiry-main"),
+      ).toThrow();
+
+      database
+        .prepare(
+          `INSERT INTO activity_events
+            (id, workspace_id, inquiry_id, actor_type, event_type, metadata_json)
+           VALUES (?, ?, ?, 'PUBLIC', 'INQUIRY_CREATED', '{}')`,
+        )
+        .run("activity-main", "workspace-main", "inquiry-main");
+      expect(() =>
+        database
+          .prepare(
+            `INSERT INTO activity_events
+              (id, workspace_id, inquiry_id, actor_type, event_type, metadata_json)
+             VALUES (?, ?, ?, 'AUTHENTICATED', 'INQUIRY_CREATED', '{}')`,
+          )
+          .run("activity-missing-user", "workspace-main", "inquiry-main"),
+      ).toThrow();
+      expect(() =>
+        database
+          .prepare(
+            `INSERT INTO activity_events
+              (id, workspace_id, inquiry_id, actor_type, event_type, metadata_json)
+             VALUES (?, ?, ?, 'PUBLIC', 'INQUIRY_CREATED', ?)`,
+          )
+          .run(
+            "activity-large",
+            "workspace-main",
+            "inquiry-main",
+            JSON.stringify({ value: "x".repeat(2_049) }),
+          ),
+      ).toThrow();
+
+      expect(inquiryStatuses).toEqual([
+        "INQUIRY",
+        "QUALIFIED",
+        "DISCOVERY",
+        "DISQUALIFIED",
+        "LOST",
+      ]);
+      expect(inquiryComplexities).toEqual(["LOW", "MEDIUM", "HIGH"]);
+      expect(inquiryEngagements).toContain("discovery required");
+      expect(activityActorTypes).toEqual(["PUBLIC", "AUTHENTICATED", "SYSTEM"]);
+      expect(activityEventTypes).toContain("INQUIRY_CREATED");
+      expect(activityEventTypes).toContain("LEAD_DISCOVERY_STARTED");
     });
   });
 

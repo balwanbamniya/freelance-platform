@@ -28,7 +28,8 @@ export default defineConfig({
             url: `${targets.api}/health`,
           },
           {
-            command: "pnpm --dir ../../apps/start dev",
+            command:
+              "VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA pnpm --dir ../../apps/start dev",
             reuseExistingServer: !process.env.CI,
             stderr: "pipe",
             stdout: "ignore",

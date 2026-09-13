@@ -377,6 +377,16 @@ export default app
 
 Exact module names may differ. Preserve route ownership and type export for Hono RPC if used.
 
+The owner lead module is mounted beneath `/api/admin/leads`. Every list, detail, and transition
+request carries an explicit workspace identifier that is checked against the current owner
+principal and live membership. Lists use bounded `(created_at, id)` cursor ordering; transitions
+use conditional atomic D1 activity/update batches and expose only the forward P1 lifecycle actions.
+
+The inquiry route applies its 32 KiB body limit and anonymous IP limiter before JSON parsing, then
+strict shared validation and a normalized-email limiter before server-side Turnstile verification.
+Only the inquiry service resolves workspace/state, scores the brief and issues the atomic D1 batch;
+the public response never exposes the created lead or tenant identifiers.
+
 Route modules own HTTP parsing and response mapping, then call services/use cases for application behavior. The foundation `system` route follows this convention for `/` and `/health`; `src/index.ts` contains no handlers or business logic.
 
 ## 8. API Module Architecture
@@ -479,6 +489,11 @@ cascades that user's memberships, and an owning user cannot be deleted while the
 The schema source is `packages/db/src/schema`; Drizzle migration files and metadata live in
 `migrations`. Migration naming, review, application, and forward-fix rules are documented in
 `migrations/README.md`.
+
+`inquiries` stores the normalized public brief and the complete server-generated score beneath a
+workspace. `activity_events` initially links inquiry history and provides bounded actor, event and
+metadata vocabulary for later project workflows. Their creation is one D1 `batch()` so neither row
+can exist without the other.
 
 ## 9.2 Object storage
 

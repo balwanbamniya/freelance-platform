@@ -44,10 +44,17 @@ pnpm --filter @clientflow/api run db:smoke:local
 
 ## Owner authentication
 
-Copy `apps/api/.dev.vars.example` to the ignored `apps/api/.dev.vars`, replace both placeholders,
+Copy `apps/api/.dev.vars.example` to the ignored `apps/api/.dev.vars`, replace the auth and email placeholders,
 and use an `AUTH_TOKEN_SECRET` containing at least 32 random characters. The Resend key and the
 configured `EMAIL_FROM` sender require a verified Resend sending domain before real delivery works.
 The API never logs or stores raw magic-link/session tokens.
+
+For local inquiry development, copy `apps/start/.env.example` to the ignored `apps/start/.env`.
+The examples use Cloudflare's public always-pass Turnstile test site/secret pair. Its synthetic
+validation result bypasses action/hostname matching only when that exact dummy secret is configured;
+never deploy that pair. A real environment needs `VITE_TURNSTILE_SITE_KEY` in the start-app build environment and a
+matching API-only `TURNSTILE_SECRET_KEY`. The public inquiry route also checks the environment's
+configured hostname and `inquiry_submit` action before atomically creating the inquiry and activity.
 
 The synthetic seed already contains the local owner `owner@clientflow.test`; it is intended for
 database and injected-email tests, not real delivery. To bootstrap an empty local database through
@@ -74,8 +81,9 @@ pnpm --filter @clientflow/client dev
 pnpm --filter @clientflow/api dev
 ```
 
-The local origins are `http://127.0.0.1:5173`, `http://127.0.0.1:5174`, and
-`http://127.0.0.1:8787`. The Worker inspector ports are separately assigned so the three Vite
+The local frontend origins are `http://127.0.0.1:5173`, `http://127.0.0.1:5174`,
+`http://localhost:5173`, and `http://localhost:5174`; the API is `http://127.0.0.1:8787`.
+The Worker inspector ports are separately assigned so the three Vite
 processes can run together.
 
 ## Verification
@@ -134,8 +142,11 @@ and forward-fix rules.
 - **CORS fails:** confirm the browser origin exactly matches `APP_ORIGINS` for the selected Worker
   environment and that `VITE_API_URL` names the matching public API origin.
 - **Magic-link requests fail locally:** confirm local D1 migrations are applied, `.dev.vars`
-  contains both required secrets, the request originates from `http://127.0.0.1:5174`, and the
+  contains the auth and email secrets, the request originates from `http://127.0.0.1:5174`, and the
   configured Resend sender domain is verified.
+- **Inquiry submission fails locally:** apply local migrations and the synthetic seed, confirm the
+  API `.dev.vars` contains `TURNSTILE_SECRET_KEY`, and confirm the start `.env` contains the matching
+  `VITE_TURNSTILE_SITE_KEY`. Expired or spent Turnstile tokens must be regenerated before retrying.
 - **A value prefixed with `VITE_` contains a secret:** remove it immediately. Vite embeds those
   values into public browser bundles; API credentials belong in ignored `.dev.vars` files or
   deployed Wrangler secrets.

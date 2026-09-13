@@ -58,13 +58,16 @@ Bindings and secrets belong only to `apps/api`:
 - `DB` is the D1 binding.
 - `FILES` will be the private R2 binding when file workflows ship; R2 is currently disabled and no
   bucket is part of this foundation.
-- `AUTH_TOKEN_SECRET` and `RESEND_API_KEY` are required API-only secrets. The domain service remains
-  provider-neutral; Resend is the production HTTP adapter. `TURNSTILE_SECRET` remains deferred.
+- `AUTH_TOKEN_SECRET`, `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY` are required API-only secrets. The
+  domain service remains provider-neutral; Resend is the production HTTP adapter. Turnstile is
+  verified only by the API through Siteverify.
 - `AUTH_EMAIL_RATE_LIMIT`, `AUTH_IP_RATE_LIMIT` and `AUTH_VERIFY_RATE_LIMIT` are Cloudflare
-  rate-limit bindings. Their counters are permissive and location-scoped, not billing/accounting
-  primitives; stronger global abuse controls remain scheduled for P5.
+  authentication rate-limit bindings. `INQUIRY_EMAIL_RATE_LIMIT` and `INQUIRY_IP_RATE_LIMIT` protect
+  public lead writes. Their counters are location-scoped, not billing/accounting primitives;
+  Turnstile, bounded bodies and strict validation remain independent abuse controls.
 
-`APP_ORIGINS`, `VITE_API_URL` and the future `VITE_TURNSTILE_SITE_KEY` are public configuration.
+`APP_ORIGINS`, `TURNSTILE_HOSTNAMES`, `VITE_API_URL` and `VITE_TURNSTILE_SITE_KEY` are public
+configuration.
 Anything named `VITE_*` is embedded in browser assets and must never contain credentials. Local API
 secrets go in `apps/api/.dev.vars`; choose `.dev.vars`, not a parallel `.env` file. Deployed secrets
 are entered interactively, for example:
@@ -72,7 +75,14 @@ are entered interactively, for example:
 ```sh
 pnpm --filter @clientflow/api exec wrangler secret put AUTH_TOKEN_SECRET --env staging
 pnpm --filter @clientflow/api exec wrangler secret put RESEND_API_KEY --env staging
+pnpm --filter @clientflow/api exec wrangler secret put TURNSTILE_SECRET_KEY --env staging
 ```
+
+Create separate real Turnstile widgets for staging and production, register only the matching start
+hostname, and provide each public site key while building `apps/start`. Local and automated tests use
+Cloudflare's dummy pair from the checked-in example files. Siteverify returns a synthetic result
+for this pair. The API bypasses action/hostname matching only when the exact always-pass dummy secret
+is configured; production keys must never be committed.
 
 Do not commit `.dev.vars`, `.env` files, database exports, SQLite files, secrets, tokens or customer
 records. Do not add future secrets to Wrangler `vars`, frontend variables, logs, fixtures or tests.

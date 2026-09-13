@@ -1,4 +1,4 @@
-export type AppErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500;
+export type AppErrorStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503;
 
 type PublicErrorOptions = {
   code?: string;
@@ -80,6 +80,26 @@ export class RateLimited extends AppError {
     cause,
   }: PublicErrorOptions = {}) {
     super(429, code, message, true, { cause });
+  }
+}
+
+export class PayloadTooLarge extends AppError {
+  constructor({
+    code = "PAYLOAD_TOO_LARGE",
+    message = "The request body is too large.",
+    cause,
+  }: PublicErrorOptions = {}) {
+    super(413, code, message, true, { cause });
+  }
+}
+
+export class ServiceUnavailable extends AppError {
+  constructor({
+    code = "SERVICE_UNAVAILABLE",
+    message = "The service is temporarily unavailable. Please try again.",
+    cause,
+  }: PublicErrorOptions = {}) {
+    super(503, code, message, true, { cause });
   }
 }
 

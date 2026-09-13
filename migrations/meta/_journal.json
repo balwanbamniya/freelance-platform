@@ -15,6 +15,20 @@
       "when": 1789121751699,
       "tag": "0001_auth_access",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789288219830,
+      "tag": "0002_add_inquiries",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1789296455280,
+      "tag": "0003_serious_microchip",
+      "breakpoints": true
     }
   ]
 }

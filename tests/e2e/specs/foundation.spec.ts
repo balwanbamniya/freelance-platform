@@ -3,12 +3,18 @@ import { targets } from "../fixtures/foundation";
 
 const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-test("start shell renders its root and SPA fallback", async ({ page }) => {
+test("start shell renders its start, inquiry, and SPA fallback routes", async ({ page }) => {
   await page.goto(targets.start);
-  await expect(page.getByRole("heading", { name: "Start app scaffold" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "A clear first step for your next project." }),
+  ).toBeVisible();
   await expect(page.locator("header")).toContainText("ClientFlow");
 
-  const fallbackResponse = await page.goto(`${targets.start}/inquiry`);
+  const inquiryResponse = await page.goto(`${targets.start}/inquiry`);
+  expect(inquiryResponse?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Tell us what you are planning." })).toBeVisible();
+
+  const fallbackResponse = await page.goto(`${targets.start}/synthetic-missing-route`);
   expect(fallbackResponse?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
 });

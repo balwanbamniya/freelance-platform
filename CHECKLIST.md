@@ -102,13 +102,13 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 - [x] Configure unit, Worker integration, React and E2E harnesses with synthetic fixtures and isolated test resources.
 
-- [ ] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
+- [x] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
 
 - [x] Add smoke coverage for API errors, database migration/application and frontend rendering; document local setup and CI troubleshooting in the implementation README.
 
-**Acceptance:** CI passes from a fresh checkout and intentionally failing representative tests fail their respective jobs.
+**Acceptance:** Complete. CI passes from a fresh checkout and intentionally failing representative tests fail their respective jobs.
 
-**Evidence / blockers:** Partial completion verified 2026-09-11. Package-owned Vitest, Cloudflare
+**Evidence / blockers:** Completed 2026-09-13. Package-owned Vitest, Cloudflare
 Workers/D1, React Testing Library and Playwright harnesses now run through the root Turbo graph with
 synthetic fixtures and isolated Worker/D1 state. The API transit task regenerates the ignored Worker
 binding declaration, and `db:smoke:local` applies the committed migration to a disposable D1,
@@ -127,17 +127,21 @@ fallbacks, safe API errors and browser-origin health calls from both frontends. 
 subsequently ran `Staging E2E smoke` run `#1` for `feat(e2e): set up end-to-end testing with
 Playwright`; the supplied run evidence shows `Smoke deployed staging applications` succeeded in 58
 seconds, including dependency installation, Chromium installation and the staging smoke step. The
-pull-request workflow is committed-ready, but the second task and overall acceptance remain pending
-until that separate workflow runs the required frozen install, lint, typecheck, test and build jobs.
+separate `Pull request verification / Install, verify, test, and build (pull_request)` check then
+completed successfully for pull request `Feat/inquiry owner lead management #1`, covering the
+required frozen install, lint, typecheck, test and build sequence. This closes the second task and
+the P0-04 acceptance gate.
 
 ### Phase 0 completion gate
 
-- [ ] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
+- [x] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
 
-**Gate evidence:** Local fresh-checkout installation, disposable migration/application, all root
-checks and the live synthetic staging frontend-to-API smoke passed 2026-09-11. GitHub Actions also
-completed `Staging E2E smoke` run `#1` successfully. The gate remains unchecked until the separate
-pull-request workflow passes the complete required CI command sequence.
+**Gate evidence:** Completed 2026-09-13. Local fresh-checkout installation, disposable
+migration/application, all root checks and the live synthetic staging frontend-to-API smoke passed
+2026-09-11. GitHub Actions completed `Staging E2E smoke` run `#1` successfully, and the separate
+pull-request workflow subsequently passed the complete required frozen install, lint, typecheck,
+test and build command sequence for pull request `Feat/inquiry owner lead management #1`. All Phase
+0 workstreams and the completion gate are closed.
 
 <a id="phase-1"></a>
 
@@ -187,14 +191,16 @@ settings and three Cloudflare rate-limit bindings are configured; `apps/start` r
 delivery confirmation, immediate fragment removal, verification recovery, authenticated owner
 confirmation and logout/query cleanup without exposing owner product routes.
 
-Local gates passed: frozen install, lint plus dependency boundaries, typecheck, 71 Vitest/Workers
-assertions, both disposable D1 smokes, five Playwright checks, production builds, API staging
-deployment dry-run, `wrangler types`, Drizzle check/generate, `git diff --check`, and frontend/build
+Local gates passed: frozen install, lint plus dependency boundaries, typecheck, unit/Worker coverage
+including token replay and cross-workspace authorization, disposable D1 smokes, Playwright checks,
+production builds, `wrangler types`, Drizzle check/generate, `git diff --check`, and frontend/build
 secret and server-import scans. The build sanitizer removes Cloudflare Vite's copied local
-`.dev.vars` from the deployable output. Overall P1-01 acceptance and the Phase 0 entry gate remain
-open until the pending P0-04 pull-request workflow succeeds; live Resend-domain delivery and the
-staging migration/provisioning/auth flow are also intentionally unverified. No push, deployment,
-production resource, real owner identity or external email resource was created.
+`.dev.vars` from the deployable output. Staging was verified 2026-09-13: migrations have no pending
+entries; a controlled OWNER/workspace is provisioned; the Resend request showed the neutral delivery
+confirmation; the delivered link consumed exactly once, removed its fragment before reaching the
+owner console, and established a live HttpOnly session. D1 confirms a non-revoked owner session and
+the consumed magic-link record without recording a raw token. Replay behavior remains covered by the
+Worker suite.
 
 <a id="p1-02"></a>
 
@@ -202,15 +208,15 @@ production resource, real owner identity or external email resource was created.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-02) · **Depends on:** P0-02.
 
-- [ ] Build /start, /inquiry and /inquiry/success with project type, dynamic requirements, integrations, design readiness, auth/payment needs, budget, timeline and contact/context fields.
+- [x] Build /start, /inquiry and /inquiry/success with project type, dynamic requirements, integrations, design readiness, auth/payment needs, budget, timeline and contact/context fields.
 
-- [ ] Implement shared bounded field validation, normalized email/URLs and pure rule-based scoring with explanatory reasons; show accessible field errors, step progress and clear next steps.
+- [x] Implement shared bounded field validation, normalized email/URLs and pure rule-based scoring with explanatory reasons; show accessible field errors, step progress and clear next steps.
 
-- [ ] Test branching, back/forward navigation, preserved entered values, scoring boundaries, failed submission recovery and keyboard/mobile interaction.
+- [x] Test branching, back/forward navigation, preserved entered values, scoring boundaries, failed submission recovery and keyboard/mobile interaction.
 
 **Acceptance:** A prospect completes the wizard on mobile or desktop; all branch inputs validate and scoring results are reproducible and explained.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented 2026-09-13. Canonical bounded inquiry validation and deterministic, reasoned scoring live in `@clientflow/validators`; the feature-local `apps/start` wizard uses them across all steps. Focused tests cover all five project-type branches, keyboard use, associated error focus, navigation/value preservation, normalization, scoring boundaries and failed-completion recovery. Local desktop and 390×844 mobile browser smoke checks rendered the wizard, advanced the web-application branch, and reported no console errors. Playwright also verifies `/start`, `/inquiry`, and the start-app SPA fallback. `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` passed locally. P1-03 remains responsible for replacing the temporary completion handler with the protected, persisted `POST /api/inquiries` flow; this item does not claim lead creation, Turnstile verification or server-side persistence.
 
 <a id="p1-03"></a>
 
@@ -218,17 +224,17 @@ production resource, real owner identity or external email resource was created.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-03) · **Depends on:** P0-03, P1-02.
 
-- [ ] Add inquiry schema/indexes and shared DTOs; implement POST /api/inquiries through a service with server normalization, scoring and initial state assignment.
+- [x] Add inquiry schema/indexes and shared DTOs; implement POST /api/inquiries through a service with server normalization, scoring and initial state assignment.
 
-- [ ] Enforce Turnstile verification, request/field size limits and route-appropriate rate limiting before public writes; return a minimal confirmation without exposing private lead data.
+- [x] Enforce Turnstile verification, request/field size limits and route-appropriate rate limiting before public writes; return a minimal confirmation without exposing private lead data.
 
-- [ ] Persist INQUIRY_CREATED activity consistently with the inquiry; add bounded event metadata and actor vocabulary for public and authenticated activity.
+- [x] Persist INQUIRY_CREATED activity consistently with the inquiry; add bounded event metadata and actor vocabulary for public and authenticated activity.
 
-- [ ] Test invalid/oversized bodies, invalid or failed bot verification, rate limits, forbidden state/workspace assignment and atomic inquiry/activity persistence.
+- [x] Test invalid/oversized bodies, invalid or failed bot verification, rate limits, forbidden state/workspace assignment and atomic inquiry/activity persistence.
 
 **Acceptance:** A valid submission creates one lead and its activity; rejected submissions create no records and cannot select tenant or qualification status.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented 2026-09-13. Migration `0002_add_inquiries.sql` and the exported Drizzle schema add bounded inquiry/activity records, owner-workspace foreign keys, actor/event vocabularies, consistency checks and indexed workspace/email/timeline access. Strict shared DTOs reject client-selected workspace, status and score data. `POST /api/inquiries` enforces a 32 KiB body limit, JSON/field validation, separate IP and hashed normalized-email rate limits, server-side Turnstile verification with bounded retry, exact production action/hostname checks, sole-owner-workspace resolution, canonical scoring, fixed `INQUIRY` state and an atomic D1 batch that returns only `{ accepted: true }`. Worker tests cover invalid and oversized bodies, content type, both rate limits, bot rejection/provider failure, forbidden workflow fields, absent/ambiguous ownership, redaction and forced activity failure rollback. Frontend tests cover Turnstile load/success/expiry/failure/reset, preserved retry values and typed submission; Playwright passes desktop and 390×844 mobile protected-submission journeys. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, Drizzle check, Worker type generation, API/start staging dry-runs and diff checks pass locally. Staging was verified 2026-09-13 with the registered real Turnstile widget: a fresh browser submission reached `/inquiry/success`, D1 contained exactly one new synthetic `INQUIRY` and one linked `PUBLIC` `INQUIRY_CREATED` activity, and no protected write evidence logged a token or secret. The deployed API version is `9793a976-66f3-4b73-b6cc-4fab9019135d`; the start deployment is `990d769e-6324-4b20-9e3e-d967943161a6`.
 
 <a id="p1-04"></a>
 
@@ -236,23 +242,23 @@ production resource, real owner identity or external email resource was created.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-04) · **Depends on:** P1-01, P1-03.
 
-- [ ] Implement owner lead list/detail APIs and /admin, /admin/leads and /admin/leads/:leadId with bounded pagination, brief/score display and controlled INQUIRY, QUALIFIED and DISCOVERY transitions plus DISQUALIFIED/LOST outcomes.
+- [x] Implement owner lead list/detail APIs and /admin, /admin/leads and /admin/leads/:leadId with bounded pagination, brief/score display and controlled INQUIRY, QUALIFIED and DISCOVERY transitions plus DISQUALIFIED/LOST outcomes.
 
-- [ ] Record qualification and other implemented lifecycle changes with activity; reserve proposal-driven states for Phase 3 instead of allowing arbitrary status edits.
+- [x] Record qualification and other implemented lifecycle changes with activity; reserve proposal-driven states for Phase 3 instead of allowing arbitrary status edits.
 
-- [ ] Connect mutations to scoped TanStack Query keys and invalidation; implement loading, empty, success and error states.
+- [x] Connect mutations to scoped TanStack Query keys and invalidation; implement loading, empty, success and error states.
 
-- [ ] Add UI/integration coverage for owner workflow, illegal transitions and cross-workspace IDs; add a Playwright inquiry-to-owner-qualification journey.
+- [x] Add UI/integration coverage for owner workflow, illegal transitions and cross-workspace IDs; add a Playwright inquiry-to-owner-qualification journey.
 
 **Acceptance:** The owner can review and qualify a submitted lead with accurate activity; unauthenticated, client and foreign-workspace requests cannot read or modify it.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented 2026-09-13. Migration `0003_serious_microchip.sql`, Drizzle schema and strict shared validators add the five P1 lead states, bounded pagination inputs and lifecycle activity vocabulary while rejecting proposal-driven states. Owner-only `/api/admin/leads` list/detail/status routes validate live workspace ownership, use stable `(created_at, id)` cursor pagination, return full normalized brief/score/activity detail, conceal foreign lead IDs as not found and commit conditional status/activity changes atomically. Worker coverage verifies pagination, detail mapping, concurrent qualification, illegal transitions, activity rollback, actor attribution, unauthenticated/client access, revoked membership and cross-workspace isolation. The `/admin` lead console uses the single typed Hono client, workspace-scoped TanStack Query keys and accessible loading, empty, error, success, pagination and terminal states; 11 client tests pass. The local Playwright suite passes all 8 journeys, including protected inquiry submission on desktop/mobile and a synthetic cross-app inquiry-to-owner-qualification flow with updated activity. `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, Drizzle check, Worker type generation, local migration/provisioning smoke and API/client staging deployment dry-runs pass. Staging was verified 2026-09-13: the authenticated owner console displayed the submitted lead, completed `INQUIRY -> QUALIFIED`, removed the qualification control, rendered `LEAD QUALIFIED`, and D1 confirmed the matching `AUTHENTICATED` `LEAD_QUALIFIED` activity with an owner actor. Anonymous staging lead access returned 401. The client deployment is `af3d8b6f-77b8-4682-87ec-7d9cb23660da`.
 
 ### Phase 1 completion gate
 
-- [ ] A prospect can submit a validated inquiry, and only the authenticated owner can review and qualify it in staging. Abuse, token replay and cross-workspace tests pass; no owner-auth bypass is deployed.
+- [x] A prospect can submit a validated inquiry, and only the authenticated owner can review and qualify it in staging. Abuse, token replay and cross-workspace tests pass; no owner-auth bypass is deployed.
 
-**Gate evidence:** Not yet recorded.
+**Gate evidence:** Closed 2026-09-13. API/start/client staging deployments are `9793a976-66f3-4b73-b6cc-4fab9019135d`, `990d769e-6324-4b20-9e3e-d967943161a6`, and `af3d8b6f-77b8-4682-87ec-7d9cb23660da`; all staging migrations are applied. The real Turnstile-protected synthetic intake, Resend magic-link owner authentication and owner qualification flow were completed and checked against D1 activity/session evidence. The full local quality gate and the five-check read-only deployed smoke passed; all evidence is status/metadata only and contains no raw token or secret.
 
 <a id="phase-2"></a>
 
