@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inquirySubmission, scoreInquiry } from "./inquiry";
+import { inquirySubmission, publicInquiryRequest, scoreInquiry } from "./inquiry";
 
 const focusedBrief = {
   projectType: "website" as const,
@@ -84,6 +84,27 @@ describe("inquiry submission schema", () => {
         ],
       }),
     ).toThrow();
+  });
+
+  it("strictly rejects workflow fields and bounds the Turnstile token", () => {
+    const brief = inquirySubmission.parse(focusedBrief);
+
+    expect(
+      publicInquiryRequest.safeParse({ brief, turnstileToken: "verified-token" }).success,
+    ).toBe(true);
+    expect(
+      publicInquiryRequest.safeParse({ brief, status: "QUALIFIED", turnstileToken: "token" })
+        .success,
+    ).toBe(false);
+    expect(
+      publicInquiryRequest.safeParse({
+        brief: { ...brief, workspaceId: "attacker-workspace" },
+        turnstileToken: "token",
+      }).success,
+    ).toBe(false);
+    expect(
+      publicInquiryRequest.safeParse({ brief, turnstileToken: "x".repeat(2_049) }).success,
+    ).toBe(false);
   });
 });
 

@@ -1,17 +1,30 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { InquirySuccessPage } from "./inquiry-success-page";
 import { type InquirySubmitter, InquiryWizard } from "./inquiry-wizard";
+import type { InquiryVerificationProps } from "./turnstile-widget";
+
+function TestVerification({ onToken, resetSignal }: InquiryVerificationProps) {
+  useEffect(() => {
+    onToken(`test-turnstile-token-${resetSignal}`);
+    return () => onToken(undefined);
+  }, [onToken, resetSignal]);
+
+  return <p aria-live="polite">Verification complete.</p>;
+}
 
 function renderWizard(submitter?: InquirySubmitter) {
+  const effectiveSubmitter = submitter ?? vi.fn<InquirySubmitter>().mockResolvedValue(undefined);
+
   return render(
     <MemoryRouter initialEntries={["/inquiry"]}>
       <Routes>
         <Route
           path="/inquiry"
-          element={submitter ? <InquiryWizard submitter={submitter} /> : <InquiryWizard />}
+          element={<InquiryWizard submitter={effectiveSubmitter} Verification={TestVerification} />}
         />
         <Route path="/inquiry/success" Component={InquirySuccessPage} />
       </Routes>
@@ -106,7 +119,10 @@ describe("inquiry wizard", () => {
     await user.click(screen.getByRole("button", { name: "Continue to next steps" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Your answers are still here");
-    expect(submitter).toHaveBeenCalledWith(expect.objectContaining({ email: "ada@example.com" }));
+    expect(submitter).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "ada@example.com" }),
+      "test-turnstile-token-0",
+    );
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByDisplayValue("Ada Lovelace")).toBeInTheDocument();
   });

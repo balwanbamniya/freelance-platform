@@ -8,14 +8,24 @@ import {
   projectTypes,
   scoreInquiry,
 } from "@clientflow/validators";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type ComponentType,
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useNavigate } from "react-router";
+import { submitInquiry } from "./inquiry-api";
 import {
   integrationLabels,
   projectTypeLabels,
   requirementLabels,
   requirementsFor,
 } from "./inquiry-options";
+import { type InquiryVerificationProps, TurnstileWidget } from "./turnstile-widget";
 
 type Integration = (typeof integrationOptions)[number];
 
@@ -37,7 +47,10 @@ type WizardValues = {
 };
 
 type ErrorMap = Record<string, string>;
-export type InquirySubmitter = (brief: InquirySubmission) => Promise<void>;
+export type InquirySubmitter = (
+  brief: InquirySubmission,
+  turnstileToken: string,
+) => Promise<unknown>;
 
 const initialValues: WizardValues = {
   projectType: "",
@@ -105,15 +118,12 @@ function toggle<T extends string>(values: T[], value: T) {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-async function completeWizardLocally(): Promise<void> {
-  // Persistence, Turnstile, and server-side scoring intentionally arrive in P1-03.
-  // This keeps P1-02 focused on a testable, feature-local intake experience.
-}
-
 export function InquiryWizard({
-  submitter = completeWizardLocally,
+  submitter = submitInquiry,
+  Verification = TurnstileWidget,
 }: {
   submitter?: InquirySubmitter;
+  Verification?: ComponentType<InquiryVerificationProps>;
 }) {
   const navigate = useNavigate();
   const [stepIndex, setStepIndex] = useState(0);
@@ -121,9 +131,14 @@ export function InquiryWizard({
   const [errors, setErrors] = useState<ErrorMap>({});
   const [submissionError, setSubmissionError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string>();
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const currentStep = steps[stepIndex] ?? steps[0];
   const parsedBrief = useMemo(() => inquirySubmission.safeParse(candidateFrom(values)), [values]);
   const score = parsedBrief.success ? scoreInquiry(parsedBrief.data) : undefined;
+  const handleTurnstileToken = useCallback((token: string | undefined) => {
+    setTurnstileToken(token);
+  }, []);
 
   useEffect(() => {
     const firstErrorField = Object.keys(errors)[0];
@@ -189,9 +204,16 @@ export function InquiryWizard({
     setIsSubmitting(true);
     setSubmissionError(undefined);
     try {
-      await submitter(parsedBrief.data);
+      if (!turnstileToken) {
+        setSubmissionError("Please complete the security verification before continuing.");
+        return;
+      }
+
+      await submitter(parsedBrief.data, turnstileToken);
       navigate("/inquiry/success", { state: { contactName: parsedBrief.data.contactName } });
     } catch {
+      setTurnstileToken(undefined);
+      setTurnstileResetSignal((value) => value + 1);
       setSubmissionError(
         "We could not finish that step. Your answers are still here—please try again.",
       );
@@ -486,6 +508,7 @@ export function InquiryWizard({
                 happens after your brief is complete.
               </p>
             </div>
+            <Verification onToken={handleTurnstileToken} resetSignal={turnstileResetSignal} />
           </div>
         ) : null}
 
@@ -510,7 +533,10 @@ export function InquiryWizard({
           ) : (
             <span />
           )}
-          <Button disabled={isSubmitting} type="submit">
+          <Button
+            disabled={isSubmitting || (stepIndex === steps.length - 1 && !turnstileToken)}
+            type="submit"
+          >
             {stepIndex === steps.length - 1
               ? isSubmitting
                 ? "Finishing…"

@@ -222,17 +222,17 @@ production resource, real owner identity or external email resource was created.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p1-03) · **Depends on:** P0-03, P1-02.
 
-- [ ] Add inquiry schema/indexes and shared DTOs; implement POST /api/inquiries through a service with server normalization, scoring and initial state assignment.
+- [x] Add inquiry schema/indexes and shared DTOs; implement POST /api/inquiries through a service with server normalization, scoring and initial state assignment.
 
-- [ ] Enforce Turnstile verification, request/field size limits and route-appropriate rate limiting before public writes; return a minimal confirmation without exposing private lead data.
+- [x] Enforce Turnstile verification, request/field size limits and route-appropriate rate limiting before public writes; return a minimal confirmation without exposing private lead data.
 
-- [ ] Persist INQUIRY_CREATED activity consistently with the inquiry; add bounded event metadata and actor vocabulary for public and authenticated activity.
+- [x] Persist INQUIRY_CREATED activity consistently with the inquiry; add bounded event metadata and actor vocabulary for public and authenticated activity.
 
-- [ ] Test invalid/oversized bodies, invalid or failed bot verification, rate limits, forbidden state/workspace assignment and atomic inquiry/activity persistence.
+- [x] Test invalid/oversized bodies, invalid or failed bot verification, rate limits, forbidden state/workspace assignment and atomic inquiry/activity persistence.
 
 **Acceptance:** A valid submission creates one lead and its activity; rejected submissions create no records and cannot select tenant or qualification status.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented 2026-09-13. Migration `0002_add_inquiries.sql` and the exported Drizzle schema add bounded inquiry/activity records, owner-workspace foreign keys, actor/event vocabularies, consistency checks and indexed workspace/email/timeline access. Strict shared DTOs reject client-selected workspace, status and score data. `POST /api/inquiries` enforces a 32 KiB body limit, JSON/field validation, separate IP and hashed normalized-email rate limits, server-side Turnstile verification with bounded retry, exact production action/hostname checks, sole-owner-workspace resolution, canonical scoring, fixed `INQUIRY` state and an atomic D1 batch that returns only `{ accepted: true }`. Worker tests cover invalid and oversized bodies, content type, both rate limits, bot rejection/provider failure, forbidden workflow fields, absent/ambiguous ownership, redaction and forced activity failure rollback. Frontend tests cover Turnstile load/success/expiry/failure/reset, preserved retry values and typed submission; Playwright passes desktop and 390×844 mobile protected-submission journeys. `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, Drizzle check, Worker type generation, API/start staging dry-runs and diff checks pass locally. A real local browser + Siteverify dummy-key + D1 smoke reached `/inquiry/success` and verified exactly one normalized inquiry (score 8/HIGH) plus one linked `PUBLIC` `INQUIRY_CREATED` event. Real staging/production Turnstile widgets, secrets, hostname registration, migration and deployment remain external provisioning steps and were not changed or claimed here.
 
 <a id="p1-04"></a>
 

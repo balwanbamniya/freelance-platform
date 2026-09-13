@@ -84,6 +84,7 @@ export const inquirySubmission = z
       .transform((value) => value || undefined),
     referenceUrls: z.array(normalizedHttpUrl).max(5),
   })
+  .strict()
   .superRefine(({ projectType, requirements }, context) => {
     const allowedRequirements = requirementsForProjectType(projectType);
 
@@ -99,6 +100,18 @@ export const inquirySubmission = z
   });
 
 export type InquirySubmission = z.output<typeof inquirySubmission>;
+
+export const publicInquiryRequest = z
+  .object({
+    brief: inquirySubmission,
+    turnstileToken: z.string().trim().min(1).max(2_048),
+  })
+  .strict();
+
+export type PublicInquiryRequest = z.output<typeof publicInquiryRequest>;
+
+export const publicInquiryConfirmation = z.object({ accepted: z.literal(true) }).strict();
+export type PublicInquiryConfirmation = z.output<typeof publicInquiryConfirmation>;
 
 export type InquiryScore = {
   complexity: "LOW" | "MEDIUM" | "HIGH";

@@ -6,9 +6,14 @@ import { requestContext } from "./middleware/request-context";
 import { requestLogging } from "./middleware/request-logging";
 import { securityHeaders } from "./middleware/security-headers";
 import { type AuthRouteDependencies, createAuthRoutes } from "./routes/auth";
+import { createInquiryRoutes, type InquiryRouteDependencies } from "./routes/inquiries";
 import { systemRoutes } from "./routes/system";
 
-export function createApp(dependencies: AuthRouteDependencies = {}) {
+export type AppDependencies = AuthRouteDependencies & {
+  inquiry?: InquiryRouteDependencies;
+};
+
+export function createApp(dependencies: AppDependencies = {}) {
   const compositionRoot = new Hono<AppEnv>();
 
   compositionRoot.use("*", requestContext);
@@ -20,7 +25,8 @@ export function createApp(dependencies: AuthRouteDependencies = {}) {
 
   return compositionRoot
     .route("/", systemRoutes)
-    .route("/api/auth", createAuthRoutes(dependencies));
+    .route("/api/auth", createAuthRoutes(dependencies))
+    .route("/api/inquiries", createInquiryRoutes(dependencies.inquiry));
 }
 
 export const app = createApp();

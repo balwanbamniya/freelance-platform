@@ -197,6 +197,12 @@ POST /api/inquiries
 
 The client cannot choose its own lead status.
 
+The concrete V1 transport is a strict `{ brief, turnstileToken }` object. The API applies a 32 KiB
+body limit, IP and normalized-email rate limits, and server-side Turnstile action/hostname checks.
+It resolves the single provisioned owner workspace, recalculates the score, assigns `INQUIRY`, and
+creates the inquiry plus `INQUIRY_CREATED` activity in one D1 batch. The `201` confirmation contains
+only `{ accepted: true }`.
+
 ### Inquiry data
 
 Candidate fields:
@@ -743,6 +749,10 @@ activity_events
 ```
 
 Metadata must be bounded and must not become an unstructured duplicate of the database.
+
+Activity metadata is a JSON object capped at 2 KiB. Actor vocabulary is `PUBLIC`, `AUTHENTICATED`,
+or `SYSTEM`; authenticated actors require a user reference while public/system actors cannot attach
+one. Public inquiry creation stores empty metadata because the linked inquiry is authoritative.
 
 ## 8.14 Auth Sessions
 

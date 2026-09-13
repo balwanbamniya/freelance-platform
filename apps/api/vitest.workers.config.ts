@@ -16,6 +16,7 @@ export default defineConfig({
           AUTH_TOKEN_SECRET: "synthetic-auth-secret-at-least-32-characters",
           RESEND_API_KEY: "re_synthetic_test_key",
           TEST_MIGRATIONS: await readD1Migrations(migrationsPath),
+          TURNSTILE_SECRET_KEY: "synthetic-turnstile-secret",
         },
       },
     })),
