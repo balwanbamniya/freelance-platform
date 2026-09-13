@@ -90,18 +90,15 @@ describe("exact-origin CORS", () => {
     "http://127.0.0.1:5174",
     "http://localhost:5173",
     "http://localhost:5174",
-  ])(
-    "allows the configured frontend origin %s",
-    async (origin) => {
-      const response = await request("/proposals/token", { headers: { Origin: origin } });
+  ])("allows the configured frontend origin %s", async (origin) => {
+    const response = await request("/proposals/token", { headers: { Origin: origin } });
 
-      expect(response.status).toBe(200);
-      expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
-      expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
-      expect(response.headers.get("Access-Control-Expose-Headers")).toBe("X-Request-ID");
-      expect(response.headers.get("Vary")).toContain("Origin");
-    },
-  );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(response.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+    expect(response.headers.get("Access-Control-Expose-Headers")).toBe("X-Request-ID");
+    expect(response.headers.get("Vary")).toContain("Origin");
+  });
 
   it("handles a credentialed Content-Type preflight", async () => {
     const response = await request("/proposals/token", {

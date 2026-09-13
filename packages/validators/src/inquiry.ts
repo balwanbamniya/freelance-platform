@@ -79,8 +79,9 @@ export const inquirySubmission = z
     email: normalizedEmail,
     company: optionalText({ maxLength: 120 }),
     projectSummary: requiredText({ minLength: 20, maxLength: 4_000 }),
-    existingUrl: z
-      .union([normalizedHttpUrl, z.literal("")])
+    existingUrl: normalizedHttpUrl
+      .optional()
+      .or(z.literal(""))
       .transform((value) => value || undefined),
     referenceUrls: z.array(normalizedHttpUrl).max(5),
   })

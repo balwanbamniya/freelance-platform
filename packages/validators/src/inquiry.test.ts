@@ -106,6 +106,15 @@ describe("inquiry submission schema", () => {
       publicInquiryRequest.safeParse({ brief, turnstileToken: "x".repeat(2_049) }).success,
     ).toBe(false);
   });
+
+  it("accepts an omitted optional website after a browser JSON round trip", () => {
+    const brief = inquirySubmission.parse({ ...focusedBrief, existingUrl: "" });
+    const browserRequest = JSON.parse(
+      JSON.stringify({ brief, turnstileToken: "verified-token" }),
+    ) as unknown;
+
+    expect(publicInquiryRequest.safeParse(browserRequest)).toMatchObject({ success: true });
+  });
 });
 
 describe("rule-based inquiry scoring", () => {
