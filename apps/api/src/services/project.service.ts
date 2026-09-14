@@ -17,6 +17,17 @@ type MilestoneStatus =
   | "CHANGES_REQUESTED"
   | "APPROVED";
 
+const projectActivityEventTypes = [
+  "PROJECT_CREATED",
+  "MILESTONE_STARTED",
+  "MILESTONE_READY_FOR_REVIEW",
+  "MILESTONE_CHANGES_REQUESTED",
+  "MILESTONE_APPROVED",
+  "COMMENT_CREATED",
+  "PROJECT_COMPLETED",
+] as const;
+type ProjectActivityEventType = (typeof projectActivityEventTypes)[number];
+
 type ProjectRow = {
   client_id: string;
   completed_at: number | null;
@@ -25,6 +36,7 @@ type ProjectRow = {
   id: string;
   name: string;
   preview_url: string | null;
+  start_date: number | null;
   status: ProjectStatus;
   target_date: number | null;
   workspace_id: string;
@@ -42,8 +54,27 @@ type MilestoneRow = {
   title: string;
 };
 
+type ClientRow = {
+  company: string | null;
+  created_at: number;
+  id: string;
+  name: string;
+  primary_email: string;
+  status: "ACTIVE" | "ARCHIVED";
+  updated_at: number;
+};
+
+type CommentRow = {
+  author_name: string;
+  content: string;
+  created_at: number;
+  id: string;
+  kind: "GENERAL" | "REVIEW_FEEDBACK" | "CHANGE_REQUEST";
+  milestone_id: string | null;
+};
+
 const projectColumns = `projects.id, projects.workspace_id, projects.client_id, projects.name,
- projects.description, projects.status, projects.target_date, projects.preview_url, projects.delivery_url,
+ projects.description, projects.status, projects.start_date, projects.target_date, projects.preview_url, projects.delivery_url,
  projects.completed_at`;
 
 function encodeCursor(createdAt: number, id: string) {
@@ -125,6 +156,7 @@ async function projectDto(database: D1Database, row: ProjectRow, role: "OWNER" |
     name: row.name,
     description: row.description,
     status: row.status,
+    startDate: row.start_date,
     targetDate: row.target_date,
     previewUrl: row.preview_url,
     deliveryUrl: row.delivery_url,
@@ -152,7 +184,7 @@ export async function listClients(input: { database: D1Database; workspaceId: st
        FROM clients WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT 100`,
     )
     .bind(input.workspaceId)
-    .all();
+    .all<ClientRow>();
   return result.results.map((row) => ({
     id: row.id,
     name: row.name,
@@ -188,14 +220,14 @@ export async function getClient(input: {
        FROM clients WHERE id = ? AND workspace_id = ?`,
     )
     .bind(input.clientId, input.workspaceId)
-    .first();
+    .first<ClientRow>();
   if (!client) throw new NotFound();
   const projects = await input.database
     .prepare(
       `SELECT id, name, status FROM projects WHERE client_id = ? AND workspace_id = ? ORDER BY created_at DESC`,
     )
     .bind(input.clientId, input.workspaceId)
-    .all();
+    .all<{ id: string; name: string; status: ProjectStatus }>();
   return {
     id: client.id,
     name: client.name,
@@ -267,6 +299,92 @@ export async function listProjects(input: {
     items: await Promise.all(
       items.map((row) => projectDto(input.database, row, input.role ?? "OWNER")),
     ),
+    nextCursor: hasMore && last ? encodeCursor(last.created_at, last.id) : null,
+  };
+}
+
+export async function listClientProjects(input: {
+  cursor?: string;
+  database: D1Database;
+  limit: number;
+  userId: string;
+}) {
+  const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const cursorClause = cursor
+    ? "AND (projects.created_at < ? OR (projects.created_at = ? AND projects.id < ?))"
+    : "";
+  const rows = await input.database
+    .prepare(
+      `SELECT ${projectColumns}, projects.created_at,
+       COUNT(milestones.id) AS milestone_total,
+       COALESCE(SUM(CASE WHEN milestones.status = 'APPROVED' THEN 1 ELSE 0 END), 0) AS approved_total,
+       COALESCE(SUM(CASE WHEN milestones.status = 'READY_FOR_REVIEW' THEN 1 ELSE 0 END), 0) AS review_total
+       FROM projects
+       INNER JOIN clients ON clients.id = projects.client_id
+       INNER JOIN client_users
+         ON client_users.client_id = projects.client_id
+        AND client_users.user_id = ?
+        AND client_users.revoked_at IS NULL
+       INNER JOIN project_members
+         ON project_members.project_id = projects.id
+        AND project_members.client_id = projects.client_id
+        AND project_members.user_id = client_users.user_id
+        AND project_members.revoked_at IS NULL
+       LEFT JOIN milestones ON milestones.project_id = projects.id
+       WHERE clients.status = 'ACTIVE' ${cursorClause}
+       GROUP BY projects.id
+       ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
+    )
+    .bind(
+      input.userId,
+      ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
+      input.limit + 1,
+    )
+    .all<
+      ProjectRow & {
+        approved_total: number;
+        created_at: number;
+        milestone_total: number;
+        review_total: number;
+      }
+    >();
+  const hasMore = rows.results.length > input.limit;
+  const items = rows.results.slice(0, input.limit);
+  const last = items.at(-1);
+  return {
+    items: items.map((row) => {
+      const total = Number(row.milestone_total);
+      const approved = Number(row.approved_total);
+      const review = Number(row.review_total);
+      return {
+        id: row.id,
+        workspaceId: row.workspace_id,
+        clientId: row.client_id,
+        name: row.name,
+        description: row.description,
+        status: row.status,
+        startDate: row.start_date,
+        targetDate: row.target_date,
+        previewUrl: row.preview_url,
+        deliveryUrl: row.delivery_url,
+        completedAt: row.completed_at,
+        progress: {
+          approved,
+          total,
+          percent: total ? Math.round((approved / total) * 100) : 0,
+        },
+        nextAction:
+          row.status === "DRAFT"
+            ? "AWAIT_PROJECT_ACTIVATION"
+            : row.status === "ACTIVE"
+              ? review > 0
+                ? "REVIEW_MILESTONE"
+                : "AWAIT_OWNER"
+              : row.status === "DELIVERED"
+                ? "REVIEW_DELIVERY"
+                : "NONE",
+      };
+    }),
     nextCursor: hasMore && last ? encodeCursor(last.created_at, last.id) : null,
   };
 }
@@ -374,13 +492,14 @@ export async function transitionProject(input: {
   const row = await loadProject(input.database, input.projectId, input.workspaceId);
   const rows = await milestonesFor(input.database, row.id);
   const now = input.now ?? Date.now();
+  const transitionId = crypto.randomUUID();
   if (input.action === "activate") {
     if (row.status !== "DRAFT") throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
     const result = await input.database
       .prepare(
-        "UPDATE projects SET status = 'ACTIVE', updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'DRAFT'",
+        "UPDATE projects SET status = 'ACTIVE', start_date = ?, last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'DRAFT'",
       )
-      .bind(now, row.id, row.workspace_id)
+      .bind(now, transitionId, now, row.id, row.workspace_id)
       .run();
     if (result.meta.changes !== 1) throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
   } else if (input.action === "deliver") {
@@ -396,9 +515,9 @@ export async function transitionProject(input: {
       });
     const result = await input.database
       .prepare(
-        "UPDATE projects SET status = 'DELIVERED', updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE'",
+        "UPDATE projects SET status = 'DELIVERED', last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE'",
       )
-      .bind(now, row.id, row.workspace_id)
+      .bind(transitionId, now, row.id, row.workspace_id)
       .run();
     if (result.meta.changes !== 1) throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
   } else {
@@ -406,12 +525,12 @@ export async function transitionProject(input: {
     const results = await input.database.batch([
       input.database
         .prepare(
-          "UPDATE projects SET status = 'COMPLETED', completed_at = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'DELIVERED'",
+          "UPDATE projects SET status = 'COMPLETED', completed_at = ?, last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'DELIVERED'",
         )
-        .bind(now, now, row.id, row.workspace_id),
+        .bind(now, transitionId, now, row.id, row.workspace_id),
       input.database
         .prepare(
-          "INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROJECT_COMPLETED', '{}', ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status = 'COMPLETED')",
+          "INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROJECT_COMPLETED', '{}', ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status = 'COMPLETED' AND last_transition_id = ?)",
         )
         .bind(
           crypto.randomUUID(),
@@ -421,6 +540,7 @@ export async function transitionProject(input: {
           now,
           row.id,
           row.workspace_id,
+          transitionId,
         ),
     ]);
     if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
@@ -471,7 +591,9 @@ export async function updateMilestone(
   const now = input.now ?? Date.now();
   const result = await input.database
     .prepare(
-      `UPDATE milestones SET title = ?, description = ?, position = ?, due_date = ?, preview_url = ?, updated_at = ? WHERE id = ? AND project_id = ? AND status IN ('PLANNED', 'IN_PROGRESS', 'CHANGES_REQUESTED')`,
+      `UPDATE milestones SET title = ?, description = ?, position = ?, due_date = ?, preview_url = ?, updated_at = ?
+       WHERE id = ? AND project_id = ? AND status IN ('PLANNED', 'IN_PROGRESS', 'CHANGES_REQUESTED')
+         AND EXISTS (SELECT 1 FROM projects WHERE projects.id = milestones.project_id AND projects.workspace_id = ?)`,
     )
     .bind(
       input.title,
@@ -482,6 +604,7 @@ export async function updateMilestone(
       now,
       input.milestoneId,
       input.projectId,
+      input.workspaceId,
     )
     .run();
   if (result.meta.changes !== 1) throw new Conflict({ code: "MILESTONE_LOCKED" });
@@ -539,12 +662,30 @@ export async function transitionMilestone(input: {
           ? "MILESTONE_APPROVED"
           : "MILESTONE_CHANGES_REQUESTED";
   const placeholders = sources.map(() => "?").join(", ");
-  const statements: D1PreparedStatement[] = [];
+  const transitionId = crypto.randomUUID();
+  const statements: D1PreparedStatement[] = [
+    input.database
+      .prepare(
+        `UPDATE milestones SET status = ?, last_transition_id = ?, ready_for_review_at = CASE WHEN ? = 'READY_FOR_REVIEW' THEN ? ELSE ready_for_review_at END, approved_at = CASE WHEN ? = 'APPROVED' THEN ? ELSE approved_at END, updated_at = ? WHERE id = ? AND project_id = ? AND status IN (${placeholders})`,
+      )
+      .bind(
+        target,
+        transitionId,
+        target,
+        now,
+        target,
+        now,
+        now,
+        input.milestoneId,
+        input.projectId,
+        ...sources,
+      ),
+  ];
   if (input.action === "request-changes")
     statements.push(
       input.database
         .prepare(
-          `INSERT INTO comments (id, project_id, milestone_id, author_user_id, kind, content, created_at, updated_at) VALUES (?, ?, ?, ?, 'CHANGE_REQUEST', ?, ?, ?)`,
+          `INSERT INTO comments (id, project_id, milestone_id, author_user_id, kind, content, created_at, updated_at) SELECT ?, ?, ?, ?, 'CHANGE_REQUEST', ?, ?, ? WHERE EXISTS (SELECT 1 FROM milestones WHERE id = ? AND project_id = ? AND status = 'CHANGES_REQUESTED' AND last_transition_id = ?)`,
         )
         .bind(
           crypto.randomUUID(),
@@ -554,19 +695,15 @@ export async function transitionMilestone(input: {
           input.content,
           now,
           now,
+          input.milestoneId,
+          input.projectId,
+          transitionId,
         ),
     );
   statements.push(
     input.database
       .prepare(
-        `UPDATE milestones SET status = ?, ready_for_review_at = CASE WHEN ? = 'READY_FOR_REVIEW' THEN ? ELSE ready_for_review_at END, approved_at = CASE WHEN ? = 'APPROVED' THEN ? ELSE approved_at END, updated_at = ? WHERE id = ? AND project_id = ? AND status IN (${placeholders})`,
-      )
-      .bind(target, target, now, target, now, now, input.milestoneId, input.projectId, ...sources),
-  );
-  statements.push(
-    input.database
-      .prepare(
-        `INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', ?, ?, ? WHERE EXISTS (SELECT 1 FROM milestones WHERE id = ? AND project_id = ? AND status = ?)`,
+        `INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', ?, ?, ? WHERE EXISTS (SELECT 1 FROM milestones WHERE id = ? AND project_id = ? AND status = ? AND last_transition_id = ?)`,
       )
       .bind(
         crypto.randomUUID(),
@@ -579,11 +716,15 @@ export async function transitionMilestone(input: {
         input.milestoneId,
         input.projectId,
         target,
+        transitionId,
       ),
   );
   const results = await input.database.batch(statements);
-  const updateIndex = input.action === "request-changes" ? 1 : 0;
-  if (results[updateIndex]?.meta.changes !== 1 || results.at(-1)?.meta.changes !== 1)
+  if (
+    results[0]?.meta.changes !== 1 ||
+    (input.action === "request-changes" && results[1]?.meta.changes !== 1) ||
+    results.at(-1)?.meta.changes !== 1
+  )
     throw new Conflict({ code: "ILLEGAL_MILESTONE_TRANSITION" });
   return listMilestones({ database: input.database, projectId: input.projectId });
 }
@@ -599,7 +740,7 @@ export async function listComments(input: {
       `SELECT comments.id, comments.milestone_id, comments.kind, comments.content, comments.created_at, users.name AS author_name FROM comments INNER JOIN users ON users.id = comments.author_user_id WHERE comments.project_id = ? ORDER BY comments.created_at ASC, comments.id ASC LIMIT 100`,
     )
     .bind(input.projectId)
-    .all();
+    .all<CommentRow>();
   return rows.results.map((row) => ({
     id: row.id,
     milestoneId: row.milestone_id,
@@ -621,13 +762,14 @@ export async function createComment(
 ) {
   await loadProject(input.database, input.projectId, input.workspaceId);
   const now = input.now ?? Date.now();
+  const commentId = crypto.randomUUID();
   const results = await input.database.batch([
     input.database
       .prepare(
         `INSERT INTO comments (id, project_id, milestone_id, author_user_id, kind, content, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM milestones WHERE id = ? AND project_id = ?)`,
       )
       .bind(
-        crypto.randomUUID(),
+        commentId,
         input.projectId,
         input.milestoneId ?? null,
         input.actorUserId,
@@ -641,9 +783,17 @@ export async function createComment(
       ),
     input.database
       .prepare(
-        `INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) VALUES (?, ?, ?, ?, 'AUTHENTICATED', 'COMMENT_CREATED', '{}', ?)`,
+        `INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'COMMENT_CREATED', '{}', ? WHERE EXISTS (SELECT 1 FROM comments WHERE id = ? AND project_id = ?)`,
       )
-      .bind(crypto.randomUUID(), input.workspaceId, input.projectId, input.actorUserId, now),
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        input.projectId,
+        input.actorUserId,
+        now,
+        commentId,
+        input.projectId,
+      ),
   ]);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) throw new NotFound();
   return listComments({ database: input.database, projectId: input.projectId });
@@ -658,16 +808,33 @@ export async function listActivity(input: {
 }) {
   if (input.workspaceId) await loadProject(input.database, input.projectId, input.workspaceId);
   const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const eventPlaceholders = projectActivityEventTypes.map(() => "?").join(", ");
   const result = await input.database
     .prepare(
-      `SELECT id, event_type, metadata_json, created_at FROM activity_events WHERE project_id = ? ${cursor ? "AND (created_at < ? OR (created_at = ? AND id < ?))" : ""} ORDER BY created_at DESC, id DESC LIMIT ?`,
+      `SELECT activity_events.id, activity_events.event_type, activity_events.created_at,
+       milestones.id AS milestone_id, milestones.title AS milestone_title
+       FROM activity_events
+       LEFT JOIN milestones
+         ON milestones.project_id = activity_events.project_id
+        AND milestones.id = json_extract(activity_events.metadata_json, '$.milestoneId')
+       WHERE activity_events.project_id = ?
+         AND activity_events.event_type IN (${eventPlaceholders})
+         ${cursor ? "AND (activity_events.created_at < ? OR (activity_events.created_at = ? AND activity_events.id < ?))" : ""}
+       ORDER BY activity_events.created_at DESC, activity_events.id DESC LIMIT ?`,
     )
     .bind(
       input.projectId,
+      ...projectActivityEventTypes,
       ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
       input.limit + 1,
     )
-    .all<{ id: string; event_type: string; metadata_json: string; created_at: number }>();
+    .all<{
+      created_at: number;
+      event_type: ProjectActivityEventType;
+      id: string;
+      milestone_id: string | null;
+      milestone_title: string | null;
+    }>();
   const rows = result.results.slice(0, input.limit);
   const last = rows.at(-1);
   return {
@@ -675,6 +842,10 @@ export async function listActivity(input: {
       id: row.id,
       eventType: row.event_type,
       createdAt: row.created_at,
+      milestone:
+        row.milestone_id && row.milestone_title
+          ? { id: row.milestone_id, title: row.milestone_title }
+          : null,
     })),
     nextCursor:
       result.results.length > input.limit && last ? encodeCursor(last.created_at, last.id) : null,

@@ -15,7 +15,7 @@ import {
   cloudflareAuthRateLimit,
   requestIp,
 } from "../services/auth-rate-limit.service";
-import { createResendEmailService, type EmailService } from "../services/email.service";
+import { createConfiguredEmailService, type EmailService } from "../services/email.service";
 
 const acceptedResponse = {
   message: "If an eligible account exists, a sign-in link has been sent.",
@@ -52,7 +52,7 @@ export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
         clientOrigin: clientOrigin(context.env),
         database: databaseBinding(context.env),
         email: input.email,
-        emailService: dependencies.emailService ?? createResendEmailService(context.env),
+        emailService: dependencies.emailService ?? createConfiguredEmailService(context.env),
         generateToken,
         now: now(),
         secret,

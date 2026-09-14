@@ -3,6 +3,7 @@ import {
   clientIdParam,
   clientUpdateCommand,
   cursorQuery,
+  feedbackCommand,
   milestoneCommand,
   milestoneIdParam,
   milestoneUpdateCommand,
@@ -21,6 +22,7 @@ import { requireAuthenticated, sessionAuthentication } from "../middleware/sessi
 import { requireOwnerWorkspace } from "../services/auth.service";
 import {
   createClient,
+  createComment,
   createMilestone,
   createProject,
   getClient,
@@ -243,6 +245,25 @@ export function createAdminProjectRoutes() {
             projectId: c.req.valid("param").projectId,
             workspaceId,
           }),
+        );
+      },
+    )
+    .post(
+      "/projects/:projectId/comments",
+      validator("param", parse(projectIdParam)),
+      validator("json", parse(feedbackCommand.and(projectAction))),
+      async (c) => {
+        const command = c.req.valid("json");
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+        return c.json(
+          await createComment({
+            ...command,
+            actorUserId: actor.userId,
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+          }),
+          201,
         );
       },
     )

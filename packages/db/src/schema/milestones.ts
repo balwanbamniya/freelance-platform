@@ -33,6 +33,7 @@ export const milestones = sqliteTable(
     previewUrl: text("preview_url"),
     readyForReviewAt: integer("ready_for_review_at", { mode: "timestamp_ms" }),
     approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+    lastTransitionId: text("last_transition_id"),
     ...timestampColumns(),
   },
   (table) => [

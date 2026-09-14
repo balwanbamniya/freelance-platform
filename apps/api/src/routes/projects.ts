@@ -16,6 +16,7 @@ import {
   createComment,
   getProject,
   listActivity,
+  listClientProjects,
   listComments,
   listMilestones,
   transitionMilestone,
@@ -55,32 +56,15 @@ export function createProjectRoutes() {
     .get("/", validator("query", parse(cursorQuery)), async (c) => {
       const value = principal(c);
       if (value.kind !== "CLIENT") return c.json({ items: [], nextCursor: null });
-      const access = value.clientProjectAccess;
-      if (!access.length) return c.json({ items: [], nextCursor: null });
-      const database = databaseBinding(c.env);
-      const permitted = await Promise.all(
-        access.map(async (item) => {
-          try {
-            await requireClientProject(database, value, item);
-            return item;
-          } catch {
-            return null;
-          }
+      const query = c.req.valid("query");
+      return c.json(
+        await listClientProjects({
+          database: databaseBinding(c.env),
+          userId: value.userId,
+          ...(query.cursor ? { cursor: query.cursor } : {}),
+          limit: query.limit,
         }),
       );
-      const items = await Promise.all(
-        permitted
-          .filter((item): item is NonNullable<typeof item> => item !== null)
-          .map((item) =>
-            getProject({
-              database,
-              projectId: item.projectId,
-              workspaceId: item.workspaceId,
-              role: "CLIENT",
-            }),
-          ),
-      );
-      return c.json({ items, nextCursor: null });
     })
     .get("/:projectId", validator("param", parse(projectIdParam)), async (c) => {
       const projectId = c.req.valid("param").projectId;

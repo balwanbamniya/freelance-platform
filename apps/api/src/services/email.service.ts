@@ -63,3 +63,10 @@ export function createResendEmailService(env: Cloudflare.Env): EmailService {
     },
   };
 }
+
+export function createConfiguredEmailService(env: Cloudflare.Env): EmailService {
+  if (env.EMAIL_DELIVERY_MODE === "test") {
+    return createTestEmailService().service;
+  }
+  return createResendEmailService(env);
+}

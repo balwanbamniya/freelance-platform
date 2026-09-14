@@ -4,6 +4,7 @@
   "compatibility_date": "2026-09-07",
   "workers_dev": true,
   "preview_urls": true,
+  "routes": [{ "pattern": "client.balwanbamniya.xyz", "custom_domain": true }],
   "dev": {
     "inspector_port": 9231
   },
@@ -12,7 +13,8 @@
   },
   "env": {
     "staging": {
-      "name": "clientflow-client-staging"
+      "name": "clientflow-client-staging",
+      "routes": []
     }
   }
 }

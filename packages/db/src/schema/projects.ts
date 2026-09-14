@@ -31,6 +31,7 @@ export const projects = sqliteTable(
     previewUrl: text("preview_url"),
     deliveryUrl: text("delivery_url"),
     completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    lastTransitionId: text("last_transition_id"),
     ...timestampColumns(),
   },
   (table) => [

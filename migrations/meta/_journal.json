@@ -50,6 +50,13 @@
       "when": 1789366051947,
       "tag": "0006_long_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1789378399355,
+      "tag": "0007_transition-fences",
+      "breakpoints": true
     }
   ]
 }

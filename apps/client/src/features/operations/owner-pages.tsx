@@ -1,62 +1,68 @@
-import { Button, EmptyState, Input } from "@clientflow/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { FormEvent } from "react";
-import { useState } from "react";
+import { Button, EmptyState, Input, Progress, Textarea } from "@clientflow/ui";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { apiClient } from "../../lib/api-client";
 import { useSession } from "../auth/auth-query";
 import { ClientAccessForm } from "../client-access/client-access-form";
 import { OwnerGuard } from "../leads/owner-guard";
+import {
+  addOwnerComment,
+  createOwnerClient,
+  createOwnerMilestone,
+  createOwnerProject,
+  ownerActivity,
+  ownerClient,
+  ownerClients,
+  ownerComments,
+  ownerKeys,
+  ownerMilestones,
+  ownerProject,
+  ownerProjects,
+  transitionOwnerMilestone,
+  transitionOwnerProject,
+  updateOwnerClient,
+  updateOwnerMilestone,
+  updateOwnerProject,
+} from "./owner-api";
 
-type ErrorBody = { error?: { message?: string } };
-async function ensure(responsePromise: Promise<any> | any, fallback: string): Promise<any> {
-  const response = await responsePromise;
-  if (response.ok) return response.json();
-  try {
-    throw new Error(((await response.json()) as ErrorBody).error?.message ?? fallback);
-  } catch (error) {
-    throw error instanceof Error ? error : new Error(fallback);
-  }
-}
-const ownerKeys = {
-  clients: (workspaceId: string) => ["owner", workspaceId, "clients"] as const,
-  projects: (workspaceId: string) => ["owner", workspaceId, "projects"] as const,
-  project: (workspaceId: string, projectId: string) =>
-    ["owner", workspaceId, "projects", projectId] as const,
-};
-function workspace() {
+function useWorkspace() {
   const session = useSession();
-  return {
-    session,
-    workspaceId: session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "",
-  };
+  return session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
+}
+function optional(value: FormDataEntryValue | null) {
+  const normalized = String(value ?? "").trim();
+  return normalized || undefined;
+}
+function dateValue(value: FormDataEntryValue | null) {
+  const normalized = optional(value);
+  return normalized ? new Date(`${normalized}T00:00:00Z`).getTime() : undefined;
+}
+function dateInput(value: number | null) {
+  return value ? new Date(value).toISOString().slice(0, 10) : "";
+}
+function ErrorMessage({ error }: { error: Error | null }) {
+  return error ? <p role="alert">{error.message}</p> : null;
 }
 
 function Clients() {
-  const { workspaceId } = workspace();
+  const workspaceId = useWorkspace();
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const clients = useQuery({
     queryKey: ownerKeys.clients(workspaceId),
-    queryFn: async () =>
-      ensure(
-        await apiClient.api.admin.clients.$get({ query: { workspaceId } }),
-        "Unable to load clients.",
-      ),
+    queryFn: () => ownerClients(workspaceId),
     enabled: Boolean(workspaceId),
   });
   const create = useMutation({
-    mutationFn: () =>
-      ensure(
-        apiClient.api.admin.clients.$post({
-          json: { workspaceId, name, primaryEmail: email, company: undefined },
-        }),
-        "Unable to create client.",
-      ),
-    onSuccess: () => {
-      setName("");
-      setEmail("");
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return createOwnerClient({
+        workspaceId,
+        name: String(data.get("name")),
+        primaryEmail: String(data.get("email")),
+        company: optional(data.get("company")),
+      });
+    },
+    onSuccess: (_, form) => {
+      form.reset();
       return queryClient.invalidateQueries({ queryKey: ownerKeys.clients(workspaceId) });
     },
   });
@@ -66,33 +72,25 @@ function Clients() {
     <section className="admin-stack">
       <h1>Clients</h1>
       <form
-        onSubmit={(event: FormEvent) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          create.mutate();
+          create.mutate(event.currentTarget);
         }}
       >
         <label htmlFor="client-name">Client name</label>
-        <Input
-          id="client-name"
-          onChange={(event) => setName(event.target.value)}
-          required
-          value={name}
-        />
+        <Input id="client-name" name="name" required />
         <label htmlFor="client-email">Primary email</label>
-        <Input
-          id="client-email"
-          onChange={(event) => setEmail(event.target.value)}
-          required
-          type="email"
-          value={email}
-        />
+        <Input id="client-email" name="email" required type="email" />
+        <label htmlFor="client-company">Company</label>
+        <Input id="client-company" maxLength={120} name="company" />
         <Button disabled={create.isPending} type="submit">
           Create client
         </Button>
+        <ErrorMessage error={create.error} />
       </form>
       {clients.data.length ? (
         <ul className="lead-list">
-          {clients.data.map((client: any) => (
+          {clients.data.map((client) => (
             <li key={client.id}>
               <Link to={`/admin/clients/${client.id}`}>{client.name}</Link>
             </li>
@@ -116,38 +114,33 @@ export function OwnerClientsPage() {
 }
 
 function Projects() {
-  const { workspaceId } = workspace();
+  const workspaceId = useWorkspace();
   const queryClient = useQueryClient();
-  const [clientId, setClientId] = useState("");
-  const [name, setName] = useState("");
   const projects = useQuery({
     queryKey: ownerKeys.projects(workspaceId),
-    queryFn: async () =>
-      ensure(
-        await apiClient.api.admin.projects.$get({ query: { workspaceId, limit: "20" } }),
-        "Unable to load projects.",
-      ),
+    queryFn: () => ownerProjects(workspaceId),
     enabled: Boolean(workspaceId),
   });
   const clients = useQuery({
     queryKey: ownerKeys.clients(workspaceId),
-    queryFn: async () =>
-      ensure(
-        await apiClient.api.admin.clients.$get({ query: { workspaceId } }),
-        "Unable to load clients.",
-      ),
+    queryFn: () => ownerClients(workspaceId),
     enabled: Boolean(workspaceId),
   });
   const create = useMutation({
-    mutationFn: () =>
-      ensure(
-        apiClient.api.admin.projects.$post({
-          json: { workspaceId, clientId, name, description: undefined },
-        }),
-        "Unable to create project.",
-      ),
-    onSuccess: () => {
-      setName("");
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return createOwnerProject({
+        workspaceId,
+        clientId: String(data.get("clientId")),
+        name: String(data.get("name")),
+        description: optional(data.get("description")),
+        targetDate: dateValue(data.get("targetDate")),
+        previewUrl: optional(data.get("previewUrl")),
+        deliveryUrl: optional(data.get("deliveryUrl")),
+      });
+    },
+    onSuccess: (_, form) => {
+      form.reset();
       return queryClient.invalidateQueries({ queryKey: ownerKeys.projects(workspaceId) });
     },
   });
@@ -158,39 +151,38 @@ function Projects() {
     <section className="admin-stack">
       <h1>Projects</h1>
       <form
-        onSubmit={(event: FormEvent) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          create.mutate();
+          create.mutate(event.currentTarget);
         }}
       >
         <label htmlFor="project-client">Client</label>
-        <select
-          id="project-client"
-          onChange={(event) => setClientId(event.target.value)}
-          required
-          value={clientId}
-        >
+        <select id="project-client" name="clientId" required>
           <option value="">Choose client</option>
-          {clients.data.map((client: any) => (
+          {clients.data.map((client) => (
             <option key={client.id} value={client.id}>
               {client.name}
             </option>
           ))}
         </select>
         <label htmlFor="project-name">Project name</label>
-        <Input
-          id="project-name"
-          onChange={(event) => setName(event.target.value)}
-          required
-          value={name}
-        />
+        <Input id="project-name" name="name" required />
+        <label htmlFor="project-description">Description</label>
+        <Textarea id="project-description" maxLength={4000} name="description" />
+        <label htmlFor="project-target">Target date</label>
+        <Input id="project-target" name="targetDate" type="date" />
+        <label htmlFor="project-preview">Preview URL</label>
+        <Input id="project-preview" name="previewUrl" type="url" />
+        <label htmlFor="project-delivery">Delivery URL</label>
+        <Input id="project-delivery" name="deliveryUrl" type="url" />
         <Button disabled={create.isPending} type="submit">
           Create project
         </Button>
+        <ErrorMessage error={create.error} />
       </form>
       {projects.data.items.length ? (
         <ul className="lead-list">
-          {projects.data.items.map((project: any) => (
+          {projects.data.items.map((project) => (
             <li key={project.id}>
               <Link to={`/admin/projects/${project.id}`}>
                 {project.name} · {project.status}
@@ -215,156 +207,385 @@ export function OwnerProjectsPage() {
   );
 }
 
-function ProjectDetail() {
-  const { projectId = "" } = useParams();
-  const { workspaceId } = workspace();
+type Milestone = Awaited<ReturnType<typeof ownerMilestones>>[number];
+function MilestoneEditor({
+  item,
+  projectId,
+  workspaceId,
+}: {
+  item: Milestone;
+  projectId: string;
+  workspaceId: string;
+}) {
   const queryClient = useQueryClient();
-  const project = useQuery({
-    queryKey: ownerKeys.project(workspaceId, projectId),
-    queryFn: async () =>
-      ensure(
-        await apiClient.api.admin.projects[":projectId"].$get({
-          param: { projectId },
-          query: { workspaceId },
-        }),
-        "Unable to load project.",
-      ),
-    enabled: Boolean(workspaceId && projectId),
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) });
+  const update = useMutation({
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return updateOwnerMilestone(projectId, item.id, {
+        workspaceId,
+        title: String(data.get("title")),
+        description: optional(data.get("description")),
+        position: Number(data.get("position")),
+        dueDate: dateValue(data.get("dueDate")),
+        previewUrl: optional(data.get("previewUrl")),
+      });
+    },
+    onSuccess: refresh,
   });
   const action = useMutation({
-    mutationFn: (value: "activate" | "deliver" | "complete") =>
-      ensure(
-        (apiClient.api.admin.projects[":projectId"][":action"] as any).$post({
-          param: { projectId, action: value },
-          json: { workspaceId },
-        }),
-        "Unable to update project.",
-      ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) }),
+    mutationFn: (value: "start" | "ready") =>
+      transitionOwnerMilestone(workspaceId, projectId, item.id, value),
+    onSuccess: refresh,
   });
-  const [milestoneTitle, setMilestoneTitle] = useState("");
-  const milestones = useQuery({
-    queryKey: [...ownerKeys.project(workspaceId, projectId), "milestones"],
-    queryFn: async () =>
-      ensure(
-        (apiClient.api.admin.projects[":projectId"].milestones as any).$get({
-          param: { projectId },
-          query: { workspaceId },
-        }),
-        "Unable to load milestones.",
-      ),
-    enabled: Boolean(workspaceId && projectId),
+  const editable = ["PLANNED", "IN_PROGRESS", "CHANGES_REQUESTED"].includes(item.status);
+  const fieldId = (name: string) => `milestone-${item.id}-${name}`;
+  return (
+    <article className="detail-card">
+      <h3>
+        {item.position + 1}. {item.title} · {item.status}
+      </h3>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          update.mutate(event.currentTarget);
+        }}
+      >
+        <label htmlFor={fieldId("title")}>Title</label>
+        <Input
+          id={fieldId("title")}
+          defaultValue={item.title}
+          disabled={!editable}
+          name="title"
+          required
+        />
+        <label htmlFor={fieldId("description")}>Description</label>
+        <Textarea
+          id={fieldId("description")}
+          defaultValue={item.description ?? ""}
+          disabled={!editable}
+          maxLength={4000}
+          name="description"
+        />
+        <label htmlFor={fieldId("position")}>Order</label>
+        <Input
+          id={fieldId("position")}
+          defaultValue={item.position}
+          disabled={!editable}
+          min={0}
+          name="position"
+          required
+          type="number"
+        />
+        <label htmlFor={fieldId("due-date")}>Due date</label>
+        <Input
+          id={fieldId("due-date")}
+          defaultValue={dateInput(item.dueDate)}
+          disabled={!editable}
+          name="dueDate"
+          type="date"
+        />
+        <label htmlFor={fieldId("preview-url")}>Preview URL</label>
+        <Input
+          id={fieldId("preview-url")}
+          defaultValue={item.previewUrl ?? ""}
+          disabled={!editable}
+          name="previewUrl"
+          type="url"
+        />
+        {editable ? (
+          <Button disabled={update.isPending} type="submit">
+            Save milestone
+          </Button>
+        ) : null}
+      </form>
+      {item.dueDate ? <p>Due {new Date(item.dueDate).toLocaleDateString()}</p> : null}
+      {item.readyForReviewAt ? (
+        <p>Submitted {new Date(item.readyForReviewAt).toLocaleString()}</p>
+      ) : null}
+      {item.approvedAt ? <p>Approved {new Date(item.approvedAt).toLocaleString()}</p> : null}
+      {item.status === "PLANNED" ? (
+        <Button onClick={() => action.mutate("start")}>Start</Button>
+      ) : null}
+      {item.status === "IN_PROGRESS" || item.status === "CHANGES_REQUESTED" ? (
+        <Button onClick={() => action.mutate("ready")}>Ready for review</Button>
+      ) : null}
+      <ErrorMessage error={update.error ?? action.error} />
+    </article>
+  );
+}
+
+function OwnerFeedback({ projectId, workspaceId }: { projectId: string; workspaceId: string }) {
+  const queryClient = useQueryClient();
+  const comments = useQuery({
+    queryKey: ownerKeys.comments(workspaceId, projectId),
+    queryFn: () => ownerComments(workspaceId, projectId),
   });
-  const createMilestone = useMutation({
-    mutationFn: () =>
-      ensure(
-        (apiClient.api.admin.projects[":projectId"].milestones as any).$post({
-          param: { projectId },
-          json: { workspaceId, title: milestoneTitle, position: milestones.data?.length ?? 0 },
-        }),
-        "Unable to create milestone.",
-      ),
-    onSuccess: () => {
-      setMilestoneTitle("");
+  const activity = useInfiniteQuery({
+    queryKey: ownerKeys.activity(workspaceId, projectId),
+    queryFn: ({ pageParam }) => ownerActivity(workspaceId, projectId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+  const add = useMutation({
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return addOwnerComment(workspaceId, projectId, {
+        content: String(data.get("content")),
+        kind: "GENERAL",
+      });
+    },
+    onSuccess: (_, form) => {
+      form.reset();
       return Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: [...ownerKeys.project(workspaceId, projectId), "milestones"],
-        }),
-        queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) }),
+        queryClient.invalidateQueries({ queryKey: ownerKeys.comments(workspaceId, projectId) }),
+        queryClient.invalidateQueries({ queryKey: ownerKeys.activity(workspaceId, projectId) }),
       ]);
     },
   });
-  const milestoneAction = useMutation({
-    mutationFn: ({ milestoneId, value }: { milestoneId: string; value: "start" | "ready" }) =>
-      ensure(
-        (
-          apiClient.api.admin.projects[":projectId"].milestones[":milestoneId"][":action"] as any
-        ).$post({ param: { projectId, milestoneId, action: value }, json: { workspaceId } }),
-        "Unable to update milestone.",
-      ),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: [...ownerKeys.project(workspaceId, projectId), "milestones"],
-        }),
-        queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) }),
-      ]),
+  return (
+    <>
+      <h2>Feedback</h2>
+      {comments.isPending ? (
+        <p role="status">Loading feedback…</p>
+      ) : comments.isError ? (
+        <p role="alert">{comments.error.message}</p>
+      ) : comments.data.length ? (
+        <ol className="activity-list">
+          {comments.data.map((comment) => (
+            <li key={comment.id}>
+              <strong>{comment.authorName}</strong>
+              <p>{comment.content}</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <EmptyState
+          title="No feedback yet"
+          description="Messages for this engagement appear here."
+        />
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          add.mutate(event.currentTarget);
+        }}
+      >
+        <label htmlFor="owner-feedback">Add feedback</label>
+        <Textarea id="owner-feedback" maxLength={4000} minLength={1} name="content" required />
+        <Button disabled={add.isPending} type="submit">
+          Send feedback
+        </Button>
+        <ErrorMessage error={add.error} />
+      </form>
+      <h2>Activity</h2>
+      {activity.isPending ? (
+        <p role="status">Loading activity…</p>
+      ) : activity.isError ? (
+        <p role="alert">{activity.error.message}</p>
+      ) : (
+        <>
+          <ol className="activity-list">
+            {activity.data.pages
+              .flatMap((page) => page.items)
+              .map((event) => (
+                <li key={event.id}>
+                  <strong>{event.eventType.replaceAll("_", " ")}</strong>
+                  {event.milestone ? ` · ${event.milestone.title}` : ""}
+                  <time>{new Date(event.createdAt).toLocaleString()}</time>
+                </li>
+              ))}
+          </ol>
+          {activity.hasNextPage ? (
+            <Button disabled={activity.isFetchingNextPage} onClick={() => activity.fetchNextPage()}>
+              Load more
+            </Button>
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}
+
+function ProjectDetail() {
+  const { projectId = "" } = useParams();
+  const workspaceId = useWorkspace();
+  const queryClient = useQueryClient();
+  const project = useQuery({
+    queryKey: ownerKeys.project(workspaceId, projectId),
+    queryFn: () => ownerProject(workspaceId, projectId),
+    enabled: Boolean(workspaceId && projectId),
+  });
+  const milestones = useQuery({
+    queryKey: ownerKeys.milestones(workspaceId, projectId),
+    queryFn: () => ownerMilestones(workspaceId, projectId),
+    enabled: Boolean(workspaceId && projectId),
+  });
+  const invalidate = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) }),
+      queryClient.invalidateQueries({ queryKey: ownerKeys.projects(workspaceId) }),
+    ]);
+  const update = useMutation({
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return updateOwnerProject(projectId, {
+        workspaceId,
+        name: String(data.get("name")),
+        description: optional(data.get("description")),
+        targetDate: dateValue(data.get("targetDate")),
+        previewUrl: optional(data.get("previewUrl")),
+        deliveryUrl: optional(data.get("deliveryUrl")),
+      });
+    },
+    onSuccess: invalidate,
+  });
+  const action = useMutation({
+    mutationFn: (value: "activate" | "deliver" | "complete") =>
+      transitionOwnerProject(workspaceId, projectId, value),
+    onSuccess: invalidate,
+  });
+  const createMilestone = useMutation({
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return createOwnerMilestone(projectId, {
+        workspaceId,
+        title: String(data.get("title")),
+        description: optional(data.get("description")),
+        position: Number(data.get("position")),
+        dueDate: dateValue(data.get("dueDate")),
+        previewUrl: optional(data.get("previewUrl")),
+      });
+    },
+    onSuccess: (_, form) => {
+      form.reset();
+      return invalidate();
+    },
   });
   if (project.isPending) return <p role="status">Loading project…</p>;
   if (project.isError) return <p role="alert">{project.error.message}</p>;
+  const item = project.data;
+  const editable = item.status === "DRAFT" || item.status === "ACTIVE";
   return (
     <section className="admin-stack">
       <Link to="/admin/projects">← Projects</Link>
-      <h1>{project.data.name}</h1>
+      <h1>{item.name}</h1>
       <p>
-        {project.data.status} · {project.data.progress.percent}% complete
+        {item.status} · {item.progress.percent}% complete
       </p>
-      <p>Next action: {project.data.nextAction.replaceAll("_", " ")}</p>
-      {project.data.status === "DRAFT" ? (
-        <Button onClick={() => action.mutate("activate")}>Activate project</Button>
-      ) : null}
-      {project.data.status === "ACTIVE" ? (
-        <Button onClick={() => action.mutate("deliver")}>Deliver project</Button>
-      ) : null}
-      {project.data.status === "DELIVERED" ? (
-        <Button onClick={() => action.mutate("complete")}>Complete project</Button>
-      ) : null}
-      {action.isError ? <p role="alert">{action.error.message}</p> : null}
-      <ClientAccessForm
-        clientId={project.data.clientId}
-        projectId={projectId}
-        workspaceId={workspaceId}
-      />
-      <h2>Milestones</h2>
+      <Progress label="Project progress" value={item.progress.percent} />
+      <p>Next action: {item.nextAction.replaceAll("_", " ")}</p>
       <form
-        onSubmit={(event: FormEvent) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          createMilestone.mutate();
+          update.mutate(event.currentTarget);
         }}
       >
-        <label htmlFor="milestone-title">Milestone title</label>
+        <label htmlFor="project-edit-name">Name</label>
         <Input
-          id="milestone-title"
-          onChange={(event) => setMilestoneTitle(event.target.value)}
+          id="project-edit-name"
+          defaultValue={item.name}
+          disabled={!editable}
+          name="name"
           required
-          value={milestoneTitle}
         />
+        <label htmlFor="project-edit-description">Description</label>
+        <Textarea
+          id="project-edit-description"
+          defaultValue={item.description ?? ""}
+          disabled={!editable}
+          maxLength={4000}
+          name="description"
+        />
+        <label htmlFor="project-edit-target-date">Target date</label>
+        <Input
+          id="project-edit-target-date"
+          defaultValue={dateInput(item.targetDate)}
+          disabled={!editable}
+          name="targetDate"
+          type="date"
+        />
+        <label htmlFor="project-edit-preview-url">Preview URL</label>
+        <Input
+          id="project-edit-preview-url"
+          defaultValue={item.previewUrl ?? ""}
+          disabled={!editable}
+          name="previewUrl"
+          type="url"
+        />
+        <label htmlFor="project-edit-delivery-url">Delivery URL</label>
+        <Input
+          id="project-edit-delivery-url"
+          defaultValue={item.deliveryUrl ?? ""}
+          disabled={!editable}
+          name="deliveryUrl"
+          type="url"
+        />
+        {editable ? (
+          <Button disabled={update.isPending} type="submit">
+            Save project
+          </Button>
+        ) : null}
+        <ErrorMessage error={update.error} />
+      </form>
+      {item.status === "DRAFT" ? (
+        <Button onClick={() => action.mutate("activate")}>Activate project</Button>
+      ) : null}
+      {item.status === "ACTIVE" ? (
+        <Button onClick={() => action.mutate("deliver")}>Deliver project</Button>
+      ) : null}
+      {item.status === "DELIVERED" ? (
+        <Button onClick={() => action.mutate("complete")}>Complete project</Button>
+      ) : null}
+      <ErrorMessage error={action.error} />
+      <ClientAccessForm clientId={item.clientId} projectId={projectId} workspaceId={workspaceId} />
+      <h2>Milestones</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          createMilestone.mutate(event.currentTarget);
+        }}
+      >
+        <label htmlFor="new-milestone-title">Title</label>
+        <Input id="new-milestone-title" name="title" required />
+        <label htmlFor="new-milestone-description">Description</label>
+        <Textarea id="new-milestone-description" maxLength={4000} name="description" />
+        <label htmlFor="new-milestone-position">Order</label>
+        <Input
+          id="new-milestone-position"
+          defaultValue={milestones.data?.length ?? 0}
+          min={0}
+          name="position"
+          required
+          type="number"
+        />
+        <label htmlFor="new-milestone-due-date">Due date</label>
+        <Input id="new-milestone-due-date" name="dueDate" type="date" />
+        <label htmlFor="new-milestone-preview-url">Preview URL</label>
+        <Input id="new-milestone-preview-url" name="previewUrl" type="url" />
         <Button disabled={createMilestone.isPending} type="submit">
           Add milestone
         </Button>
+        <ErrorMessage error={createMilestone.error} />
       </form>
       {milestones.isPending ? (
         <p role="status">Loading milestones…</p>
-      ) : milestones.data?.length ? (
-        <ul className="lead-list">
-          {milestones.data.map((milestone: any) => (
-            <li key={milestone.id}>
-              {milestone.title} · {milestone.status}{" "}
-              {milestone.status === "PLANNED" ? (
-                <Button
-                  onClick={() =>
-                    milestoneAction.mutate({ milestoneId: milestone.id, value: "start" })
-                  }
-                >
-                  Start
-                </Button>
-              ) : null}
-              {milestone.status === "IN_PROGRESS" || milestone.status === "CHANGES_REQUESTED" ? (
-                <Button
-                  onClick={() =>
-                    milestoneAction.mutate({ milestoneId: milestone.id, value: "ready" })
-                  }
-                >
-                  Ready for review
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+      ) : milestones.isError ? (
+        <p role="alert">{milestones.error.message}</p>
+      ) : milestones.data.length ? (
+        milestones.data.map((milestone) => (
+          <MilestoneEditor
+            item={milestone}
+            key={milestone.id}
+            projectId={projectId}
+            workspaceId={workspaceId}
+          />
+        ))
       ) : (
         <EmptyState title="No milestones yet" description="Add the first delivery checkpoint." />
       )}
+      <OwnerFeedback projectId={projectId} workspaceId={workspaceId} />
     </section>
   );
 }
@@ -375,35 +596,71 @@ export function OwnerProjectDetailPage() {
     </OwnerGuard>
   );
 }
+
 function ClientDetail() {
   const { clientId = "" } = useParams();
-  const { workspaceId } = workspace();
+  const workspaceId = useWorkspace();
+  const queryClient = useQueryClient();
   const client = useQuery({
-    queryKey: [...ownerKeys.clients(workspaceId), clientId],
-    queryFn: async () =>
-      ensure(
-        (apiClient.api.admin.clients[":clientId"] as any).$get({
-          param: { clientId },
-          query: { workspaceId },
-        }),
-        "Unable to load client.",
-      ),
+    queryKey: ownerKeys.client(workspaceId, clientId),
+    queryFn: () => ownerClient(workspaceId, clientId),
     enabled: Boolean(workspaceId && clientId),
+  });
+  const update = useMutation({
+    mutationFn: (form: HTMLFormElement) => {
+      const data = new FormData(form);
+      return updateOwnerClient(clientId, {
+        workspaceId,
+        name: String(data.get("name")),
+        primaryEmail: String(data.get("email")),
+        company: optional(data.get("company")),
+      });
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ownerKeys.client(workspaceId, clientId) }),
+        queryClient.invalidateQueries({ queryKey: ownerKeys.clients(workspaceId) }),
+      ]),
   });
   if (client.isPending) return <p role="status">Loading client…</p>;
   if (client.isError) return <p role="alert">{client.error.message}</p>;
+  const item = client.data;
   return (
     <section className="admin-stack">
       <Link to="/admin/clients">← Clients</Link>
-      <h1>{client.data.name}</h1>
-      <p>
-        {client.data.primaryEmail}
-        {client.data.company ? ` · ${client.data.company}` : ""}
-      </p>
+      <h1>{item.name}</h1>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          update.mutate(event.currentTarget);
+        }}
+      >
+        <label htmlFor="client-edit-name">Name</label>
+        <Input id="client-edit-name" defaultValue={item.name} name="name" required />
+        <label htmlFor="client-edit-email">Primary email</label>
+        <Input
+          id="client-edit-email"
+          defaultValue={item.primaryEmail}
+          name="email"
+          required
+          type="email"
+        />
+        <label htmlFor="client-edit-company">Company</label>
+        <Input
+          id="client-edit-company"
+          defaultValue={item.company ?? ""}
+          maxLength={120}
+          name="company"
+        />
+        <Button disabled={update.isPending} type="submit">
+          Save client
+        </Button>
+        <ErrorMessage error={update.error} />
+      </form>
       <h2>Engagements</h2>
-      {client.data.projects.length ? (
+      {item.projects.length ? (
         <ul className="lead-list">
-          {client.data.projects.map((project: any) => (
+          {item.projects.map((project) => (
             <li key={project.id}>
               <Link to={`/admin/projects/${project.id}`}>
                 {project.name} · {project.status}

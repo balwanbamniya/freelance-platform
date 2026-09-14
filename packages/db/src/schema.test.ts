@@ -21,6 +21,9 @@ const migrationSql = [
   "0002_add_inquiries.sql",
   "0003_serious_microchip.sql",
   "0004_add_client_access.sql",
+  "0005_project_operations.sql",
+  "0006_long_luke_cage.sql",
+  "0007_transition-fences.sql",
 ]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
@@ -104,8 +107,10 @@ describe("baseline identity migration", () => {
         "auth_sessions",
         "client_users",
         "clients",
+        "comments",
         "inquiries",
         "magic_link_tokens",
+        "milestones",
         "project_members",
         "projects",
         "users",
@@ -330,11 +335,32 @@ describe("baseline identity migration", () => {
       database
         .prepare("INSERT INTO projects (id, workspace_id, client_id, name) VALUES (?, ?, ?, ?)")
         .run("project-a", "workspace-a", "client-a", "Project A");
+      database
+        .prepare("INSERT INTO projects (id, workspace_id, client_id, name) VALUES (?, ?, ?, ?)")
+        .run("project-b", "workspace-b", "client-b", "Project B");
       expect(() =>
         database
           .prepare("INSERT INTO projects (id, workspace_id, client_id, name) VALUES (?, ?, ?, ?)")
           .run("project-invalid", "workspace-b", "client-a", "Invalid"),
       ).toThrow();
+      database
+        .prepare("INSERT INTO milestones (id, project_id, title, position) VALUES (?, ?, ?, ?)")
+        .run("milestone-a", "project-a", "Review", 0);
+      expect(() =>
+        database
+          .prepare(
+            "INSERT INTO comments (id, project_id, milestone_id, author_user_id, content) VALUES (?, ?, ?, ?, ?)",
+          )
+          .run("comment-wrong-project", "project-b", "milestone-a", "client-user", "No"),
+      ).toThrow();
+      expect(
+        database.prepare("SELECT last_transition_id FROM projects WHERE id = ?").get("project-a"),
+      ).toEqual({ last_transition_id: null });
+      expect(
+        database
+          .prepare("SELECT last_transition_id FROM milestones WHERE id = ?")
+          .get("milestone-a"),
+      ).toEqual({ last_transition_id: null });
       database
         .prepare("INSERT INTO client_users (client_id, user_id) VALUES (?, ?)")
         .run("client-a", "client-user");

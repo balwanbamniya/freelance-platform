@@ -13,7 +13,7 @@ import {
 } from "../middleware/session-auth";
 import { requireOwnerWorkspace } from "../services/auth.service";
 import { provisionClientAccess } from "../services/client-access.service";
-import { createResendEmailService, type EmailService } from "../services/email.service";
+import { createConfiguredEmailService, type EmailService } from "../services/email.service";
 
 export type AdminClientAccessRouteDependencies = {
   emailService?: EmailService;
@@ -26,7 +26,7 @@ export function createAdminClientAccessRoutes(
   dependencies: AdminClientAccessRouteDependencies = {},
 ) {
   const now = dependencies.now ?? Date.now;
-  const generateId = dependencies.generateId ?? crypto.randomUUID;
+  const generateId = dependencies.generateId ?? (() => crypto.randomUUID());
   const generateToken = dependencies.generateToken ?? generateOpaqueToken;
 
   return new Hono<AppEnv>()
@@ -41,7 +41,7 @@ export function createAdminClientAccessRoutes(
           ...command,
           clientOrigin: clientOrigin(context.env),
           database: databaseBinding(context.env),
-          emailService: dependencies.emailService ?? createResendEmailService(context.env),
+          emailService: dependencies.emailService ?? createConfiguredEmailService(context.env),
           generateId,
           generateToken,
           now: now(),

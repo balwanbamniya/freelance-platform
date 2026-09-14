@@ -20,7 +20,10 @@ CREATE TABLE `__new_projects` (
 	CONSTRAINT "projects_completed_at_check" CHECK(("__new_projects"."status" = 'COMPLETED') = ("__new_projects"."completed_at" is not null))
 );
 --> statement-breakpoint
-INSERT INTO `__new_projects`("id", "workspace_id", "client_id", "name", "description", "status", "start_date", "target_date", "preview_url", "delivery_url", "completed_at", "created_at", "updated_at") SELECT "id", "workspace_id", "client_id", "name", "description", "status", "start_date", "target_date", "preview_url", "delivery_url", "completed_at", "created_at", "updated_at" FROM `projects`;--> statement-breakpoint
+INSERT INTO `__new_projects`("id", "workspace_id", "client_id", "name", "description", "status", "start_date", "target_date", "preview_url", "delivery_url", "completed_at", "created_at", "updated_at")
+SELECT "id", "workspace_id", "client_id", "name", "description", "status", NULL, NULL, NULL, NULL,
+  CASE WHEN "status" = 'COMPLETED' THEN "updated_at" ELSE NULL END,
+  "created_at", "updated_at" FROM `projects`;--> statement-breakpoint
 DROP TABLE `projects`;--> statement-breakpoint
 ALTER TABLE `__new_projects` RENAME TO `projects`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;--> statement-breakpoint
@@ -47,7 +50,8 @@ CREATE TABLE `__new_activity_events` (
 	CONSTRAINT "activity_events_metadata_json_check" CHECK(json_valid("__new_activity_events"."metadata_json") and json_type("__new_activity_events"."metadata_json") = 'object' and length(cast("__new_activity_events"."metadata_json" as blob)) <= 2048)
 );
 --> statement-breakpoint
-INSERT INTO `__new_activity_events`("id", "workspace_id", "inquiry_id", "project_id", "actor_user_id", "actor_type", "event_type", "metadata_json", "created_at") SELECT "id", "workspace_id", "inquiry_id", "project_id", "actor_user_id", "actor_type", "event_type", "metadata_json", "created_at" FROM `activity_events`;--> statement-breakpoint
+INSERT INTO `__new_activity_events`("id", "workspace_id", "inquiry_id", "project_id", "actor_user_id", "actor_type", "event_type", "metadata_json", "created_at")
+SELECT "id", "workspace_id", "inquiry_id", NULL, "actor_user_id", "actor_type", "event_type", "metadata_json", "created_at" FROM `activity_events`;--> statement-breakpoint
 DROP TABLE `activity_events`;--> statement-breakpoint
 ALTER TABLE `__new_activity_events` RENAME TO `activity_events`;--> statement-breakpoint
 CREATE INDEX `activity_events_workspace_created_at_id_idx` ON `activity_events` (`workspace_id`,`created_at`,`id`);--> statement-breakpoint

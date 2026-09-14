@@ -1,5 +1,5 @@
-import { Button, EmptyState, Progress } from "@clientflow/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, EmptyState, Progress, Textarea } from "@clientflow/ui";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -10,17 +10,10 @@ import {
   clientProjects,
   projectActivity,
   projectComments,
+  projectKeys,
   projectMilestones,
   reviewMilestone,
 } from "./project-api";
-
-const keys = {
-  all: ["client-projects"] as const,
-  detail: (id: string) => ["client-projects", id] as const,
-  milestones: (id: string) => ["client-projects", id, "milestones"] as const,
-  comments: (id: string) => ["client-projects", id, "comments"] as const,
-  activity: (id: string) => ["client-projects", id, "activity"] as const,
-};
 
 function ClientGuard({ children }: { children: React.ReactNode }) {
   const session = useSession();
@@ -28,6 +21,20 @@ function ClientGuard({ children }: { children: React.ReactNode }) {
   if (!session.data?.authenticated || session.data.kind !== "CLIENT")
     return <Navigate replace to="/login" />;
   return children;
+}
+
+type ActivityEventType = Awaited<ReturnType<typeof projectActivity>>["items"][number]["eventType"];
+const activityLabels: Record<ActivityEventType, string> = {
+  PROJECT_CREATED: "Project created",
+  MILESTONE_STARTED: "Milestone started",
+  MILESTONE_READY_FOR_REVIEW: "Milestone ready for review",
+  MILESTONE_CHANGES_REQUESTED: "Changes requested",
+  MILESTONE_APPROVED: "Milestone approved",
+  COMMENT_CREATED: "Feedback added",
+  PROJECT_COMPLETED: "Project completed",
+};
+function activityLabel(eventType: ActivityEventType) {
+  return activityLabels[eventType];
 }
 
 export function DashboardPage() {
@@ -39,10 +46,16 @@ export function DashboardPage() {
 }
 
 export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) {
-  const projects = useQuery({ queryKey: keys.all, queryFn: clientProjects });
+  const projects = useInfiniteQuery({
+    queryKey: projectKeys.all,
+    queryFn: ({ pageParam }) => clientProjects(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
   if (projects.isPending) return <p role="status">Loading projects…</p>;
   if (projects.isError) return <p role="alert">{projects.error.message}</p>;
-  if (!projects.data.items.length)
+  const items = projects.data.pages.flatMap((page) => page.items);
+  if (!items.length)
     return (
       <EmptyState
         title="No assigned projects"
@@ -53,7 +66,7 @@ export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) 
     <section className="admin-stack">
       <h1>{dashboard ? "Dashboard" : "Projects"}</h1>
       <ul className="lead-list">
-        {projects.data.items.map((project) => (
+        {items.map((project) => (
           <li key={project.id}>
             <Link to={`/projects/${project.id}`}>
               <strong>{project.name}</strong>
@@ -64,6 +77,11 @@ export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) 
           </li>
         ))}
       </ul>
+      {projects.hasNextPage ? (
+        <Button disabled={projects.isFetchingNextPage} onClick={() => projects.fetchNextPage()}>
+          Load more projects
+        </Button>
+      ) : null}
     </section>
   );
 }
@@ -71,7 +89,7 @@ export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) 
 function Detail() {
   const { projectId = "" } = useParams();
   const project = useQuery({
-    queryKey: keys.detail(projectId),
+    queryKey: projectKeys.detail(projectId),
     queryFn: () => clientProject(projectId),
     enabled: Boolean(projectId),
   });
@@ -122,7 +140,7 @@ export function ProjectMilestonesPage() {
   const { projectId = "" } = useParams();
   const queryClient = useQueryClient();
   const milestones = useQuery({
-    queryKey: keys.milestones(projectId),
+    queryKey: projectKeys.milestones(projectId),
     queryFn: () => projectMilestones(projectId),
     enabled: Boolean(projectId),
   });
@@ -131,9 +149,13 @@ export function ProjectMilestonesPage() {
     mutationFn: ({ id, action }: { id: string; action: "approve" | "request-changes" }) =>
       reviewMilestone(projectId, id, action, feedback[id]),
     onSuccess: () =>
-      queryClient
-        .invalidateQueries({ queryKey: keys.detail(projectId) })
-        .then(() => queryClient.invalidateQueries({ queryKey: keys.milestones(projectId) })),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: projectKeys.all }),
+        queryClient.invalidateQueries({ queryKey: projectKeys.detail(projectId) }),
+        queryClient.invalidateQueries({ queryKey: projectKeys.milestones(projectId) }),
+        queryClient.invalidateQueries({ queryKey: projectKeys.comments(projectId) }),
+        queryClient.invalidateQueries({ queryKey: projectKeys.activity(projectId) }),
+      ]),
   });
   if (milestones.isPending) return <p role="status">Loading milestones…</p>;
   if (milestones.isError) return <p role="alert">{milestones.error.message}</p>;
@@ -141,12 +163,24 @@ export function ProjectMilestonesPage() {
     <ClientGuard>
       <section className="admin-stack">
         <h1>Milestones</h1>
+        {!milestones.data.length ? (
+          <EmptyState
+            title="No milestones yet"
+            description="Your delivery checkpoints will appear here."
+          />
+        ) : null}
         {milestones.data.map((item) => (
           <article className="detail-card" key={item.id}>
             <h2>
               {item.position + 1}. {item.title}
             </h2>
             <p>{item.status}</p>
+            {item.description ? <p>{item.description}</p> : null}
+            {item.dueDate ? <p>Due {new Date(item.dueDate).toLocaleDateString()}</p> : null}
+            {item.readyForReviewAt ? (
+              <p>Submitted {new Date(item.readyForReviewAt).toLocaleString()}</p>
+            ) : null}
+            {item.approvedAt ? <p>Approved {new Date(item.approvedAt).toLocaleString()}</p> : null}
             {item.previewUrl ? (
               <a href={item.previewUrl} rel="noreferrer noopener" target="_blank">
                 Open preview
@@ -154,7 +188,7 @@ export function ProjectMilestonesPage() {
             ) : null}
             {item.status === "READY_FOR_REVIEW" ? (
               <>
-                <textarea
+                <Textarea
                   aria-label={`Feedback for ${item.title}`}
                   onChange={(event) =>
                     setFeedback((current) => ({ ...current, [item.id]: event.target.value }))
@@ -171,6 +205,7 @@ export function ProjectMilestonesPage() {
             ) : null}
           </article>
         ))}
+        {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
       </section>
     </ClientGuard>
   );
@@ -181,7 +216,7 @@ export function ProjectFeedbackPage() {
   const queryClient = useQueryClient();
   const [content, setContent] = useState("");
   const comments = useQuery({
-    queryKey: keys.comments(projectId),
+    queryKey: projectKeys.comments(projectId),
     queryFn: () => projectComments(projectId),
     enabled: Boolean(projectId),
   });
@@ -189,7 +224,11 @@ export function ProjectFeedbackPage() {
     mutationFn: () => addComment(projectId, content),
     onSuccess: () => {
       setContent("");
-      return queryClient.invalidateQueries({ queryKey: keys.comments(projectId) });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: projectKeys.comments(projectId) }),
+        queryClient.invalidateQueries({ queryKey: projectKeys.activity(projectId) }),
+        queryClient.invalidateQueries({ queryKey: projectKeys.detail(projectId) }),
+      ]);
     },
   });
   function submit(event: FormEvent) {
@@ -202,6 +241,9 @@ export function ProjectFeedbackPage() {
     <ClientGuard>
       <section className="admin-stack">
         <h1>Feedback</h1>
+        {!comments.data.length ? (
+          <EmptyState title="No feedback yet" description="Start the project conversation here." />
+        ) : null}
         <ol className="activity-list">
           {comments.data.map((comment) => (
             <li key={String(comment.id)}>
@@ -212,7 +254,7 @@ export function ProjectFeedbackPage() {
         </ol>
         <form onSubmit={submit}>
           <label htmlFor="feedback">Add feedback</label>
-          <textarea
+          <Textarea
             id="feedback"
             minLength={1}
             maxLength={4000}
@@ -232,9 +274,11 @@ export function ProjectFeedbackPage() {
 
 export function ProjectActivityPage() {
   const { projectId = "" } = useParams();
-  const activity = useQuery({
-    queryKey: keys.activity(projectId),
-    queryFn: () => projectActivity(projectId),
+  const activity = useInfiniteQuery({
+    queryKey: projectKeys.activity(projectId),
+    queryFn: ({ pageParam }) => projectActivity(projectId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(projectId),
   });
   if (activity.isPending) return <p role="status">Loading activity…</p>;
@@ -243,14 +287,25 @@ export function ProjectActivityPage() {
     <ClientGuard>
       <section className="admin-stack">
         <h1>Activity</h1>
+        {!activity.data.pages[0]?.items.length ? (
+          <EmptyState title="No activity yet" description="Project updates will appear here." />
+        ) : null}
         <ol className="activity-list">
-          {activity.data.items.map((event) => (
-            <li key={event.id}>
-              <strong>{event.eventType.replaceAll("_", " ")}</strong>
-              <time>{new Date(event.createdAt).toLocaleString()}</time>
-            </li>
-          ))}
+          {activity.data.pages
+            .flatMap((page) => page.items)
+            .map((event) => (
+              <li key={event.id}>
+                <strong>{activityLabel(event.eventType)}</strong>
+                {event.milestone ? <span>{event.milestone.title}</span> : null}
+                <time>{new Date(event.createdAt).toLocaleString()}</time>
+              </li>
+            ))}
         </ol>
+        {activity.hasNextPage ? (
+          <Button disabled={activity.isFetchingNextPage} onClick={() => activity.fetchNextPage()}>
+            Load more
+          </Button>
+        ) : null}
       </section>
     </ClientGuard>
   );

@@ -1,11 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createResendEmailService } from "./email.service";
+import { createConfiguredEmailService, createResendEmailService } from "./email.service";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("Resend email adapter", () => {
+  it("uses the in-memory adapter only when explicitly configured", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await createConfiguredEmailService({
+      EMAIL_DELIVERY_MODE: "test",
+    } as Cloudflare.Env).sendMagicLink({
+      idempotencyKey: "local/token-id",
+      loginUrl: "http://127.0.0.1:5174/auth/verify#token=synthetic",
+      recipient: "client@example.test",
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("sends the semantic magic-link message with bounded provider inputs", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
     vi.stubGlobal("fetch", fetchMock);
