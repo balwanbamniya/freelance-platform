@@ -15,6 +15,7 @@ const session = {
   authenticated: true as const,
   expiresAt: 4_000_000_000_000,
   kind: "OWNER" as const,
+  clientProjects: [],
   user: { id: "owner", email: "owner@test.invalid", name: "Owner" },
   workspaces: [{ id: "workspace-a", name: "A", slug: "a", role: "OWNER" as const }],
 };
@@ -115,7 +116,12 @@ describe("owner lead pages", () => {
   });
 
   it("redirects a client principal away from owner leads", async () => {
-    vi.mocked(authApi.getSession).mockResolvedValue({ ...session, kind: "CLIENT", workspaces: [] });
+    vi.mocked(authApi.getSession).mockResolvedValue({
+      ...session,
+      clientProjects: [],
+      kind: "CLIENT",
+      workspaces: [],
+    });
     renderRoute("/admin/leads", <LeadListPage />);
     expect(await screen.findByRole("heading", { name: "Login" })).toBeVisible();
     expect(leadApi.listLeads).not.toHaveBeenCalled();

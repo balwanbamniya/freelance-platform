@@ -1,4 +1,5 @@
 export { magicLinkRequest, magicLinkToken, magicLinkVerification } from "./auth";
+export { type ClientAccessProvision, clientAccessProvision } from "./client-access";
 export { normalizedEmail, normalizedHttpUrl } from "./contact";
 export {
   budgetRanges,
@@ -30,4 +31,29 @@ export {
   leadStatuses,
   leadWorkspaceQuery,
 } from "./lead";
+export {
+  accessProvisionCommand,
+  type ClientCommand,
+  type ClientUpdateCommand,
+  changeRequestCommand,
+  clientCommand,
+  clientIdParam,
+  clientUpdateCommand,
+  cursorQuery,
+  entityId,
+  type FeedbackCommand,
+  feedbackCommand,
+  type MilestoneCommand,
+  milestoneCommand,
+  milestoneIdParam,
+  milestoneUpdateCommand,
+  type ProjectCommand,
+  type ProjectUpdateCommand,
+  projectAction,
+  projectCommand,
+  projectIdParam,
+  projectUpdateCommand,
+  userIdParam,
+  workspaceIdQuery,
+} from "./project";
 export { type BoundedTextOptions, optionalText, requiredText } from "./text";

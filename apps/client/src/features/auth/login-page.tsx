@@ -21,9 +21,9 @@ export function LoginPage() {
 
   return (
     <section className="auth-card" aria-labelledby="login-title">
-      <p className="eyebrow">Owner access</p>
+      <p className="eyebrow">Secure access</p>
       <h1 id="login-title">Sign in to ClientFlow</h1>
-      <p>Enter your provisioned owner email. We will send a secure, one-time sign-in link.</p>
+      <p>Enter your provisioned email. We will send a secure, one-time sign-in link.</p>
 
       {requestLink.isSuccess ? (
         <div className="notice" role="status">
@@ -35,10 +35,10 @@ export function LoginPage() {
         </div>
       ) : (
         <form onSubmit={submit}>
-          <label htmlFor="owner-email">Email address</label>
+          <label htmlFor="account-email">Email address</label>
           <Input
             autoComplete="email"
-            id="owner-email"
+            id="account-email"
             name="email"
             onChange={(event) => setEmail(event.target.value)}
             required

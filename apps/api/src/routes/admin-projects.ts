@@ -1,0 +1,310 @@
+import {
+  clientCommand,
+  clientIdParam,
+  clientUpdateCommand,
+  cursorQuery,
+  feedbackCommand,
+  milestoneCommand,
+  milestoneIdParam,
+  milestoneUpdateCommand,
+  projectAction,
+  projectCommand,
+  projectIdParam,
+  projectUpdateCommand,
+  workspaceIdQuery,
+} from "@clientflow/validators";
+import { Hono } from "hono";
+import { validator } from "hono/validator";
+import type { AppEnv } from "../env";
+import { databaseBinding } from "../lib/bindings";
+import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
+import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
+import { requireOwnerWorkspace } from "../services/auth.service";
+import {
+  createClient,
+  createComment,
+  createMilestone,
+  createProject,
+  getClient,
+  getProject,
+  listActivity,
+  listClients,
+  listComments,
+  listMilestones,
+  listProjects,
+  transitionMilestone,
+  transitionProject,
+  updateClient,
+  updateMilestone,
+  updateProject,
+} from "../services/project.service";
+
+const parse =
+  <T>(schema: {
+    safeParse(value: unknown): { success: true; data: T } | { success: false; error: unknown };
+  }) =>
+  (value: unknown) => {
+    const result = schema.safeParse(value);
+    if (!result.success) throw new ValidationError({ cause: result.error });
+    return result.data;
+  };
+
+function principal(context: { get(key: "principal"): AppEnv["Variables"]["principal"] }) {
+  const value = context.get("principal");
+  if (!value) throw new AuthenticationRequired();
+  return value;
+}
+
+export function createAdminProjectRoutes() {
+  return new Hono<AppEnv>()
+    .use("*", sessionAuthentication, requireAuthenticated)
+    .get("/clients", validator("query", parse(workspaceIdQuery)), async (c) => {
+      const { workspaceId } = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+      return c.json(await listClients({ database: databaseBinding(c.env), workspaceId }));
+    })
+    .post("/clients", validator("json", parse(clientCommand)), async (c) => {
+      const command = c.req.valid("json");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), command.workspaceId);
+      return c.json(await createClient({ ...command, database: databaseBinding(c.env) }), 201);
+    })
+    .get(
+      "/clients/:clientId",
+      validator("param", parse(clientIdParam)),
+      validator("query", parse(workspaceIdQuery)),
+      async (c) => {
+        const { workspaceId } = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+        return c.json(
+          await getClient({
+            database: databaseBinding(c.env),
+            workspaceId,
+            clientId: c.req.valid("param").clientId,
+          }),
+        );
+      },
+    )
+    .patch(
+      "/clients/:clientId",
+      validator("param", parse(clientIdParam)),
+      validator("json", parse(clientUpdateCommand)),
+      async (c) => {
+        const command = c.req.valid("json");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), command.workspaceId);
+        return c.json(
+          await updateClient({
+            ...command,
+            database: databaseBinding(c.env),
+            clientId: c.req.valid("param").clientId,
+          }),
+        );
+      },
+    )
+    .get("/projects", validator("query", parse(cursorQuery.and(workspaceIdQuery))), async (c) => {
+      const query = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), query.workspaceId);
+      return c.json(
+        await listProjects({
+          database: databaseBinding(c.env),
+          workspaceId: query.workspaceId,
+          ...(query.cursor ? { cursor: query.cursor } : {}),
+          limit: query.limit,
+        }),
+      );
+    })
+    .post("/projects", validator("json", parse(projectCommand)), async (c) => {
+      const command = c.req.valid("json");
+      const actor = principal(c);
+      await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+      return c.json(
+        await createProject({
+          ...command,
+          database: databaseBinding(c.env),
+          actorUserId: actor.userId,
+        }),
+        201,
+      );
+    })
+    .get(
+      "/projects/:projectId",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(workspaceIdQuery)),
+      async (c) => {
+        const { workspaceId } = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+        return c.json(
+          await getProject({
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+            workspaceId,
+            role: "OWNER",
+          }),
+        );
+      },
+    )
+    .patch(
+      "/projects/:projectId",
+      validator("param", parse(projectIdParam)),
+      validator("json", parse(projectUpdateCommand)),
+      async (c) => {
+        const command = c.req.valid("json");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), command.workspaceId);
+        return c.json(
+          await updateProject({
+            ...command,
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+          }),
+        );
+      },
+    )
+    .get(
+      "/projects/:projectId/milestones",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(workspaceIdQuery)),
+      async (c) => {
+        const { workspaceId } = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+        return c.json(
+          await listMilestones({
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+            workspaceId,
+          }),
+        );
+      },
+    )
+    .post(
+      "/projects/:projectId/milestones",
+      validator("param", parse(projectIdParam)),
+      validator("json", parse(milestoneCommand)),
+      async (c) => {
+        const command = c.req.valid("json");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), command.workspaceId);
+        return c.json(
+          await createMilestone({
+            ...command,
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+          }),
+          201,
+        );
+      },
+    )
+    .patch(
+      "/projects/:projectId/milestones/:milestoneId",
+      validator("param", parse(projectIdParam.merge(milestoneIdParam))),
+      validator("json", parse(milestoneUpdateCommand)),
+      async (c) => {
+        const command = c.req.valid("json");
+        const params = c.req.valid("param");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), command.workspaceId);
+        return c.json(
+          await updateMilestone({
+            ...command,
+            database: databaseBinding(c.env),
+            projectId: params.projectId,
+            milestoneId: params.milestoneId,
+          }),
+        );
+      },
+    )
+    .post(
+      "/projects/:projectId/milestones/:milestoneId/:action",
+      validator("param", parse(projectIdParam.merge(milestoneIdParam).passthrough())),
+      validator("json", parse(projectAction)),
+      async (c) => {
+        const command = c.req.valid("json");
+        const params = c.req.valid("param");
+        const action = c.req.param("action");
+        if (action !== "start" && action !== "ready") throw new NotFound();
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+        return c.json(
+          await transitionMilestone({
+            action,
+            actorUserId: actor.userId,
+            database: databaseBinding(c.env),
+            projectId: params.projectId,
+            milestoneId: params.milestoneId,
+            workspaceId: command.workspaceId,
+          }),
+        );
+      },
+    )
+    .get(
+      "/projects/:projectId/comments",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(workspaceIdQuery)),
+      async (c) => {
+        const { workspaceId } = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+        return c.json(
+          await listComments({
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+            workspaceId,
+          }),
+        );
+      },
+    )
+    .post(
+      "/projects/:projectId/comments",
+      validator("param", parse(projectIdParam)),
+      validator("json", parse(feedbackCommand.and(projectAction))),
+      async (c) => {
+        const command = c.req.valid("json");
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+        return c.json(
+          await createComment({
+            ...command,
+            actorUserId: actor.userId,
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+          }),
+          201,
+        );
+      },
+    )
+    .get(
+      "/projects/:projectId/activity",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(cursorQuery.and(workspaceIdQuery))),
+      async (c) => {
+        const query = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), query.workspaceId);
+        return c.json(
+          await listActivity({
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+            workspaceId: query.workspaceId,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+            limit: query.limit,
+          }),
+        );
+      },
+    )
+    .post(
+      "/projects/:projectId/:action",
+      validator("param", parse(projectIdParam.passthrough())),
+      validator("json", parse(projectAction)),
+      async (c) => {
+        const command = c.req.valid("json");
+        const action = c.req.param("action");
+        if (action !== "activate" && action !== "deliver" && action !== "complete")
+          throw new NotFound();
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+        return c.json(
+          await transitionProject({
+            action,
+            actorUserId: actor.userId,
+            database: databaseBinding(c.env),
+            projectId: c.req.valid("param").projectId,
+            workspaceId: command.workspaceId,
+          }),
+        );
+      },
+    );
+}

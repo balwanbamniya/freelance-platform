@@ -16,7 +16,15 @@ export function VerifyPage() {
   const started = useRef(false);
   const verification = useMutation({
     mutationFn: verifyMagicLink,
-    onSuccess: (session) => queryClient.setQueryData(sessionQueryKey, session),
+    onSuccess: (session) => {
+      const previous = queryClient.getQueryData<{ authenticated?: boolean; user?: { id: string } }>(
+        sessionQueryKey,
+      );
+      if (previous?.authenticated && previous.user?.id !== session.user.id) {
+        queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+      }
+      queryClient.setQueryData(sessionQueryKey, session);
+    },
   });
 
   useEffect(() => {
@@ -33,7 +41,7 @@ export function VerifyPage() {
   if (!token || verification.isError) {
     return (
       <section className="auth-card" aria-labelledby="verify-title">
-        <p className="eyebrow">Owner access</p>
+        <p className="eyebrow">Secure access</p>
         <h1 id="verify-title">This sign-in link is invalid</h1>
         <p role="alert">
           {verification.error?.message ?? "Request a new link to continue securely."}
@@ -45,7 +53,7 @@ export function VerifyPage() {
 
   return (
     <section className="auth-card" aria-labelledby="verify-title" aria-live="polite">
-      <p className="eyebrow">Owner access</p>
+      <p className="eyebrow">Secure access</p>
       <h1 id="verify-title">Signing you in…</h1>
       <p>Verifying your one-time link securely.</p>
     </section>

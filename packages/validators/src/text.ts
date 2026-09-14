@@ -14,5 +14,6 @@ export function optionalText({ maxLength }: Pick<BoundedTextOptions, "maxLength"
     .string()
     .trim()
     .max(maxLength)
+    .optional()
     .transform((value) => (value === "" ? undefined : value));
 }

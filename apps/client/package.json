@@ -9,6 +9,7 @@
     "build:staging": "CLOUDFLARE_ENV=staging VITE_API_URL=https://clientflow-api-staging.balwanbstudio.workers.dev vite build",
     "preview": "vite preview",
     "deploy": "VITE_API_URL=https://api.balwanbamniya.xyz pnpm run build && wrangler deploy",
+    "deploy:dry-run": "VITE_API_URL=https://api.balwanbamniya.xyz pnpm run build && wrangler deploy --dry-run",
     "deploy:staging": "pnpm run build:staging && CLOUDFLARE_ENV=staging wrangler deploy",
     "deploy:staging:dry-run": "pnpm run build:staging && CLOUDFLARE_ENV=staging wrangler deploy --dry-run",
     "lint": "biome check .",

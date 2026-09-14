@@ -19,14 +19,16 @@ test("start shell renders its start, inquiry, and SPA fallback routes", async ({
   await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
 });
 
-test("client shell renders its root and SPA fallback", async ({ page }) => {
+test("client shell renders its root and protects authenticated SPA deep links", async ({
+  page,
+}) => {
   await page.goto(targets.client);
   await expect(page.getByRole("heading", { name: "Sign in to ClientFlow" })).toBeVisible();
   await expect(page.locator("header")).toContainText("ClientFlow");
 
   const fallbackResponse = await page.goto(`${targets.client}/projects/synthetic-project`);
   expect(fallbackResponse?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "This page does not exist" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to ClientFlow" })).toBeVisible();
 });
 
 for (const frontend of ["start", "client"] as const) {

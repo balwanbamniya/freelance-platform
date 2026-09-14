@@ -71,8 +71,8 @@ function runWrangler(args, capture = false) {
 export function main() {
   const environment = option("--env") ?? "local";
 
-  if (environment !== "local" && environment !== "staging") {
-    throw new Error("--env must be local or staging until the production D1 binding exists");
+  if (environment !== "local" && environment !== "staging" && environment !== "production") {
+    throw new Error("--env must be local, staging, or production");
   }
 
   const input = loadInput();
@@ -80,7 +80,11 @@ export function main() {
   const workspaceId = randomUUID();
   const temporaryDirectory = mkdtempSync(resolve(tmpdir(), "clientflow-owner-"));
   const sqlPath = resolve(temporaryDirectory, "provision.sql");
-  const targetArgs = ["d1", "execute", "DB", "--env", environment];
+  const targetArgs = ["d1", "execute", "DB"];
+
+  if (environment !== "production") {
+    targetArgs.push("--env", environment);
+  }
 
   if (environment === "local") {
     targetArgs.push("--local");

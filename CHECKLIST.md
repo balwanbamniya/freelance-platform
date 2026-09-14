@@ -276,17 +276,17 @@ Worker suite.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p2-01) · **Depends on:** P1-01.
 
-- [ ] Add clients, client_users and project_members alongside the project schema; enforce unique memberships and tenant-consistent relationships.
+- [x] Add clients, client_users and project_members alongside the project schema; enforce unique memberships and tenant-consistent relationships.
 
-- [ ] Implement owner-managed client invitations/access provisioning, client magic-link eligibility, /login, session-aware route branches and /account session/logout controls.
+- [x] Implement owner-managed client invitations/access provisioning, client magic-link eligibility, /login, session-aware route branches and /account session/logout controls.
 
-- [ ] Implement principal construction and access-scoped resource loaders; clear authenticated query caches when identity changes or sessions end.
+- [x] Implement principal construction and access-scoped resource loaders; clear authenticated query caches when identity changes or sessions end.
 
-- [ ] Test uninvited email handling, revoked memberships, expired sessions, client-to-admin denial, cross-client/project access and cross-workspace access with synthetic principals.
+- [x] Test uninvited email handling, revoked memberships, expired sessions, client-to-admin denial, cross-client/project access and cross-workspace access with synthetic principals.
 
 **Acceptance:** Only provisioned clients can authenticate into assigned resources; changing identities or resource IDs cannot expose another client’s data.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally 2026-09-14. Drizzle migration `0004_add_client_access.sql` adds workspace-scoped clients and projects plus revocable client/project memberships, composite foreign keys and lookup indexes; `db:check`, schema tests and disposable local D1 migration smoke passed. The API now provisions access only through an owner-scoped existing client/project, sends a provider-neutral client magic link, dynamically validates live owner/client eligibility during link consumption and session loading, and builds principals with separate owner and client-project scopes. Worker tests cover uninvited email non-delivery, invitation/login, client-to-admin denial, membership revocation/session clearing, scoped project loading and foreign-workspace denial. The client has neutral provisioned-account login wording, client account/logout routing and non-auth query-cache clearing on identity/session changes. `pnpm lint`, `pnpm typecheck`, `pnpm test` (including 8 local Playwright checks) and `pnpm build` all passed; no staging deployment was performed.
 
 <a id="p2-02"></a>
 

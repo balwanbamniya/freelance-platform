@@ -39,9 +39,9 @@ pnpm --filter @clientflow/api run db:migrate:local
 pnpm --filter @clientflow/api run db:migrations:list:staging
 pnpm --filter @clientflow/api run db:migrate:staging
 
-# Production database; only after it is created and the documented backup/staging checks pass
-pnpm --filter @clientflow/api exec wrangler d1 migrations list DB --remote --env production
-pnpm --filter @clientflow/api exec wrangler d1 migrations apply DB --remote --env production
+# Production database; the default Worker environment is production
+pnpm --filter @clientflow/api run db:migrations:list:production
+pnpm --filter @clientflow/api run db:migrate:production
 ```
 
 Wrangler applies pending files in numeric order and records successful applications in its D1

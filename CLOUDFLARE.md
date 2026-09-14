@@ -1,5 +1,8 @@
 # Cloudflare deployment
 
+The operator release, recovery, onboarding, diagnostics, smoke, and cleanup procedure is documented
+in [`docs/PHASE2-OPERATIONS.md`](docs/PHASE2-OPERATIONS.md).
+
 ## Product choices
 
 ClientFlow uses three independent Cloudflare Workers deployments:
@@ -51,7 +54,7 @@ Do not add `--remote` to local commands.
 | ----------- | ------------------ | --------------- | ---------------------------- |
 | Local | `127.0.0.1` ports 5173, 5174 and 8787 | local Wrangler D1 state | Resend/auth secrets in ignored `.dev.vars` |
 | Staging | `clientflow-{start,client,api}-staging.balwanbstudio.workers.dev` | `clientflow-staging` | separate Resend key and auth secret |
-| Production | `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and `api.balwanbamniya.xyz` | separate production D1, not created yet | separate private production resources when activated |
+| Production | `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and `api.balwanbamniya.xyz` | `clientflow-production` | separate private production secrets and Turnstile widget |
 
 Bindings and secrets belong only to `apps/api`:
 
@@ -112,6 +115,11 @@ pnpm --filter @clientflow/client run deploy
 pnpm --filter @clientflow/api run deploy
 ```
 
+The default Wrangler environment is production. Its committed configuration owns the production
+custom domains and the `clientflow-production` D1 binding. Run all three `deploy:dry-run` scripts
+before publishing. A normal Wrangler deploy preserves existing secret bindings; verify the required
+secret names before and after deployment, and never move secret values into `vars`.
+
 Initial deployments use `*.workers.dev` URLs. Add `start.<domain>`, `client.<domain>`, and `api.<domain>` only after staging smoke tests and after CORS, cookie, CSRF, email callback, and authentication settings use the final origins.
 
 ### Staging
@@ -149,8 +157,7 @@ Cloudflare credentials and cannot mutate resources.
 
 ### Production migration and recovery gate
 
-Production deployment remains blocked until a separate production D1 database exists and the
-following release record is complete:
+Production deployment requires the following release record:
 
 1. Confirm the migration passed locally and against staging from an empty database.
 2. Run `wrangler d1 info` and confirm the database uses the production storage backend.
@@ -171,7 +178,7 @@ previous bookmark returned by a restore so the restore itself can be undone.
 
 1. Implement and test the first D1 schema and migrations locally using the process in
    [`migrations/README.md`](migrations/README.md).
-2. Use the configured `clientflow-staging` database; create production D1 only at the production gate.
+2. Use the configured `clientflow-staging` and `clientflow-production` databases; never share data between them.
 3. Keep `DB` bindings in `apps/api/wrangler.jsonc`; never bind D1 directly to either frontend.
 4. Apply reviewed migrations to staging, deploy the API, then deploy both SPAs and run smoke tests.
 5. Capture the production recovery point, apply production migrations, deploy the API, and then deploy compatible frontends.
