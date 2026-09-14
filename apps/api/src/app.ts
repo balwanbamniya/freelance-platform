@@ -10,8 +10,10 @@ import {
   createAdminClientAccessRoutes,
 } from "./routes/admin-client-access";
 import { type AdminLeadRouteDependencies, createAdminLeadRoutes } from "./routes/admin-leads";
+import { createAdminProjectRoutes } from "./routes/admin-projects";
 import { type AuthRouteDependencies, createAuthRoutes } from "./routes/auth";
 import { createInquiryRoutes, type InquiryRouteDependencies } from "./routes/inquiries";
+import { createProjectRoutes } from "./routes/projects";
 import { systemRoutes } from "./routes/system";
 
 export type AppDependencies = AuthRouteDependencies & {
@@ -38,6 +40,8 @@ export function createApp(dependencies: AppDependencies = {}) {
       createAdminClientAccessRoutes(dependencies.adminClientAccess),
     )
     .route("/api/admin/leads", createAdminLeadRoutes(dependencies.adminLeads))
+    .route("/api/admin", createAdminProjectRoutes())
+    .route("/api/projects", createProjectRoutes())
     .route("/api/inquiries", createInquiryRoutes(dependencies.inquiry));
 }
 

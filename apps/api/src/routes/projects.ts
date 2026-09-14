@@ -1,0 +1,192 @@
+import {
+  changeRequestCommand,
+  cursorQuery,
+  feedbackCommand,
+  milestoneIdParam,
+  projectIdParam,
+} from "@clientflow/validators";
+import { Hono } from "hono";
+import { validator } from "hono/validator";
+import type { AppEnv } from "../env";
+import { databaseBinding } from "../lib/bindings";
+import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
+import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
+import { requireClientProject } from "../services/auth.service";
+import {
+  createComment,
+  getProject,
+  listActivity,
+  listComments,
+  listMilestones,
+  transitionMilestone,
+} from "../services/project.service";
+
+const parse =
+  <T>(schema: {
+    safeParse(value: unknown): { success: true; data: T } | { success: false; error: unknown };
+  }) =>
+  (value: unknown) => {
+    const result = schema.safeParse(value);
+    if (!result.success) throw new ValidationError({ cause: result.error });
+    return result.data;
+  };
+
+function principal(context: { get(key: "principal"): AppEnv["Variables"]["principal"] }) {
+  const value = context.get("principal");
+  if (!value) throw new AuthenticationRequired();
+  return value;
+}
+
+async function clientAccess(
+  context: { env: AppEnv["Bindings"]; get(key: "principal"): AppEnv["Variables"]["principal"] },
+  projectId: string,
+) {
+  const value = principal(context);
+  if (value.kind !== "CLIENT") throw new NotFound();
+  const access = value.clientProjectAccess.find((item) => item.projectId === projectId);
+  if (!access) throw new NotFound();
+  await requireClientProject(databaseBinding(context.env), value, access);
+  return access;
+}
+
+export function createProjectRoutes() {
+  return new Hono<AppEnv>()
+    .use("*", sessionAuthentication, requireAuthenticated)
+    .get("/", validator("query", parse(cursorQuery)), async (c) => {
+      const value = principal(c);
+      if (value.kind !== "CLIENT") return c.json({ items: [], nextCursor: null });
+      const access = value.clientProjectAccess;
+      if (!access.length) return c.json({ items: [], nextCursor: null });
+      const database = databaseBinding(c.env);
+      const permitted = await Promise.all(
+        access.map(async (item) => {
+          try {
+            await requireClientProject(database, value, item);
+            return item;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const items = await Promise.all(
+        permitted
+          .filter((item): item is NonNullable<typeof item> => item !== null)
+          .map((item) =>
+            getProject({
+              database,
+              projectId: item.projectId,
+              workspaceId: item.workspaceId,
+              role: "CLIENT",
+            }),
+          ),
+      );
+      return c.json({ items, nextCursor: null });
+    })
+    .get("/:projectId", validator("param", parse(projectIdParam)), async (c) => {
+      const projectId = c.req.valid("param").projectId;
+      const access = await clientAccess(c, projectId);
+      return c.json(
+        await getProject({
+          database: databaseBinding(c.env),
+          projectId,
+          workspaceId: access.workspaceId,
+          role: "CLIENT",
+        }),
+      );
+    })
+    .get("/:projectId/milestones", validator("param", parse(projectIdParam)), async (c) => {
+      const projectId = c.req.valid("param").projectId;
+      await clientAccess(c, projectId);
+      return c.json(
+        await listMilestones({
+          database: databaseBinding(c.env),
+          projectId,
+          workspaceId: (await clientAccess(c, projectId)).workspaceId,
+        }),
+      );
+    })
+    .post(
+      "/:projectId/milestones/:milestoneId/:action",
+      validator("param", parse(projectIdParam.merge(milestoneIdParam).passthrough())),
+      async (c) => {
+        const params = c.req.valid("param");
+        const access = await clientAccess(c, params.projectId);
+        const action = c.req.param("action");
+        if (action === "request-changes") {
+          const command = await c.req.json();
+          const validated = parse(changeRequestCommand)(command);
+          return c.json(
+            await transitionMilestone({
+              action,
+              actorUserId: principal(c).userId,
+              content: validated.content,
+              database: databaseBinding(c.env),
+              milestoneId: params.milestoneId,
+              projectId: params.projectId,
+              workspaceId: access.workspaceId,
+            }),
+          );
+        }
+        if (action !== "approve") throw new NotFound();
+        return c.json(
+          await transitionMilestone({
+            action,
+            actorUserId: principal(c).userId,
+            database: databaseBinding(c.env),
+            milestoneId: params.milestoneId,
+            projectId: params.projectId,
+            workspaceId: access.workspaceId,
+          }),
+        );
+      },
+    )
+    .get("/:projectId/comments", validator("param", parse(projectIdParam)), async (c) => {
+      const projectId = c.req.valid("param").projectId;
+      const access = await clientAccess(c, projectId);
+      return c.json(
+        await listComments({
+          database: databaseBinding(c.env),
+          projectId,
+          workspaceId: access.workspaceId,
+        }),
+      );
+    })
+    .post(
+      "/:projectId/comments",
+      validator("param", parse(projectIdParam)),
+      validator("json", parse(feedbackCommand)),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const access = await clientAccess(c, projectId);
+        return c.json(
+          await createComment({
+            ...c.req.valid("json"),
+            actorUserId: principal(c).userId,
+            database: databaseBinding(c.env),
+            projectId,
+            workspaceId: access.workspaceId,
+          }),
+          201,
+        );
+      },
+    )
+    .get(
+      "/:projectId/activity",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(cursorQuery)),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const access = await clientAccess(c, projectId);
+        const query = c.req.valid("query");
+        return c.json(
+          await listActivity({
+            database: databaseBinding(c.env),
+            projectId,
+            workspaceId: access.workspaceId,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+            limit: query.limit,
+          }),
+        );
+      },
+    );
+}

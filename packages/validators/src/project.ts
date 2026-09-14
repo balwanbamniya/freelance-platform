@@ -1,0 +1,77 @@
+import { z } from "zod";
+import { normalizedEmail, normalizedHttpUrl } from "./contact";
+import { optionalText, requiredText } from "./text";
+
+export const entityId = z.string().uuid();
+export const workspaceIdQuery = z.object({ workspaceId: entityId }).strict();
+export const projectIdParam = z.object({ projectId: entityId }).strict();
+export const clientIdParam = z.object({ clientId: entityId }).strict();
+export const milestoneIdParam = z.object({ milestoneId: entityId }).strict();
+export const userIdParam = z.object({ userId: entityId }).strict();
+export const cursorQuery = z
+  .object({
+    cursor: z.string().min(1).max(512).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+
+const optionalUrl = normalizedHttpUrl.optional();
+const optionalDate = z.number().int().positive().optional();
+
+export const clientCommand = z
+  .object({
+    workspaceId: entityId,
+    name: requiredText({ maxLength: 120 }),
+    primaryEmail: normalizedEmail,
+    company: optionalText({ maxLength: 120 }),
+  })
+  .strict();
+export const clientUpdateCommand = clientCommand.omit({ workspaceId: true }).extend({
+  workspaceId: entityId,
+});
+
+export const projectCommand = z
+  .object({
+    workspaceId: entityId,
+    clientId: entityId,
+    name: requiredText({ maxLength: 160 }),
+    description: optionalText({ maxLength: 4000 }),
+    targetDate: optionalDate,
+    previewUrl: optionalUrl,
+    deliveryUrl: optionalUrl,
+  })
+  .strict();
+export const projectUpdateCommand = projectCommand.omit({ clientId: true }).strict();
+export const projectAction = z.object({ workspaceId: entityId }).strict();
+
+export const milestoneCommand = z
+  .object({
+    workspaceId: entityId,
+    title: requiredText({ maxLength: 160 }),
+    description: optionalText({ maxLength: 4000 }),
+    position: z.number().int().min(0),
+    dueDate: optionalDate,
+    previewUrl: optionalUrl,
+  })
+  .strict();
+export const milestoneUpdateCommand = milestoneCommand;
+export const feedbackCommand = z
+  .object({
+    content: requiredText({ maxLength: 4000 }),
+    milestoneId: entityId.optional(),
+    kind: z.enum(["GENERAL", "REVIEW_FEEDBACK"]).default("GENERAL"),
+  })
+  .strict();
+export const changeRequestCommand = z
+  .object({ content: requiredText({ maxLength: 4000 }) })
+  .strict();
+export const accessProvisionCommand = z
+  .object({ workspaceId: entityId, name: requiredText({ maxLength: 120 }), email: normalizedEmail })
+  .strict();
+
+export type ClientCommand = z.output<typeof clientCommand>;
+export type ClientUpdateCommand = z.output<typeof clientUpdateCommand>;
+export type ProjectCommand = z.output<typeof projectCommand>;
+export type ProjectUpdateCommand = z.output<typeof projectUpdateCommand>;
+export type MilestoneCommand = z.output<typeof milestoneCommand>;
+export type FeedbackCommand = z.output<typeof feedbackCommand>;

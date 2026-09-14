@@ -5,11 +5,24 @@ import { provisionClientAccess } from "./client-access-api";
 
 const emptyForm = { clientId: "", email: "", name: "", projectId: "" };
 
-export function ClientAccessForm({ workspaceId }: { workspaceId: string }) {
-  const [form, setForm] = useState(emptyForm);
+export function ClientAccessForm({
+  clientId,
+  projectId,
+  workspaceId,
+}: {
+  clientId?: string;
+  projectId?: string;
+  workspaceId: string;
+}) {
+  const [form, setForm] = useState({
+    ...emptyForm,
+    clientId: clientId ?? "",
+    projectId: projectId ?? "",
+  });
   const mutation = useMutation({
     mutationFn: provisionClientAccess,
-    onSuccess: () => setForm(emptyForm),
+    onSuccess: () =>
+      setForm({ ...emptyForm, clientId: clientId ?? "", projectId: projectId ?? "" }),
   });
   function update(field: keyof typeof emptyForm, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -29,20 +42,28 @@ export function ClientAccessForm({ workspaceId }: { workspaceId: string }) {
         <p role="status">Client access was provisioned and the sign-in link was sent.</p>
       ) : null}
       <form onSubmit={submit}>
-        <label htmlFor="client-access-client">Client ID</label>
-        <Input
-          id="client-access-client"
-          onChange={(event) => update("clientId", event.target.value)}
-          required
-          value={form.clientId}
-        />
-        <label htmlFor="client-access-project">Project ID</label>
-        <Input
-          id="client-access-project"
-          onChange={(event) => update("projectId", event.target.value)}
-          required
-          value={form.projectId}
-        />
+        {clientId ? null : (
+          <>
+            <label htmlFor="client-access-client">Client ID</label>
+            <Input
+              id="client-access-client"
+              onChange={(event) => update("clientId", event.target.value)}
+              required
+              value={form.clientId}
+            />
+          </>
+        )}
+        {projectId ? null : (
+          <>
+            <label htmlFor="client-access-project">Project ID</label>
+            <Input
+              id="client-access-project"
+              onChange={(event) => update("projectId", event.target.value)}
+              required
+              value={form.projectId}
+            />
+          </>
+        )}
         <label htmlFor="client-access-name">Client user name</label>
         <Input
           id="client-access-name"

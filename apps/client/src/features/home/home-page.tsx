@@ -28,7 +28,7 @@ export function HomePage() {
   if (!session.data?.authenticated) {
     return <Navigate replace to="/login" />;
   }
-  if (session.data.kind === "CLIENT") return <Navigate replace to="/account" />;
+  if (session.data.kind === "CLIENT") return <Navigate replace to="/dashboard" />;
 
   return (
     <section className="auth-card" aria-labelledby="access-title">

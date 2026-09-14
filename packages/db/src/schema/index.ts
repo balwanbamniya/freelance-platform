@@ -18,6 +18,13 @@ export {
 export { type Client, type ClientStatus, clientStatuses, clients, type NewClient } from "./clients";
 export { createId } from "./columns";
 export {
+  type Comment,
+  type CommentKind,
+  commentKinds,
+  comments,
+  type NewComment,
+} from "./comments";
+export {
   type Inquiry,
   type InquiryComplexity,
   type InquiryEngagement,
@@ -35,6 +42,13 @@ export {
   magicLinkTokens,
   type NewMagicLinkToken,
 } from "./magic-link-tokens";
+export {
+  type Milestone,
+  type MilestoneStatus,
+  milestoneStatuses,
+  milestones,
+  type NewMilestone,
+} from "./milestones";
 export {
   type NewProjectMember,
   type ProjectMember,

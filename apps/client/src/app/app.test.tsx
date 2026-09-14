@@ -40,6 +40,7 @@ function renderApp(initialEntry: string) {
             <Route index Component={HomePage} />
             <Route path="login" Component={LoginPage} />
             <Route path="account" Component={AccountPage} />
+            <Route path="dashboard" element={<h1>Dashboard</h1>} />
             <Route path="auth/verify" Component={VerifyPage} />
             <Route path="*" Component={NotFoundPage} />
           </Route>
@@ -79,7 +80,7 @@ describe("client authentication shell", () => {
     expect(screen.getByLabelText("Email address")).toHaveAttribute("type", "email");
   });
 
-  it("routes a provisioned client to their account rather than owner controls", async () => {
+  it("routes a provisioned client to the project dashboard rather than owner controls", async () => {
     vi.mocked(authApi.getSession).mockResolvedValue({
       authenticated: true,
       clientProjects: [
@@ -96,8 +97,7 @@ describe("client authentication shell", () => {
       workspaces: [],
     });
     renderApp("/");
-    expect(await screen.findByRole("heading", { name: "Signed in to ClientFlow" })).toBeVisible();
-    expect(screen.getByText("client@clientflow.test")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeVisible();
   });
 
   it("shows the same check-email state after requesting a link", async () => {

@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { idColumn } from "./columns";
 import { inquiries } from "./inquiries";
+import { projects } from "./projects";
 import { users } from "./users";
 import { workspaces } from "./workspaces";
 
@@ -37,6 +38,7 @@ export const activityEvents = sqliteTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     inquiryId: text("inquiry_id").references(() => inquiries.id, { onDelete: "cascade" }),
+    projectId: text("project_id"),
     actorUserId: text("actor_user_id").references(() => users.id, { onDelete: "restrict" }),
     actorType: text("actor_type", { enum: activityActorTypes }).notNull(),
     eventType: text("event_type", { enum: activityEventTypes }).notNull(),
@@ -46,6 +48,11 @@ export const activityEvents = sqliteTable(
       .default(sql`(unixepoch('subsecond') * 1000)`),
   },
   (table) => [
+    foreignKey({
+      columns: [table.projectId, table.workspaceId],
+      foreignColumns: [projects.id, projects.workspaceId],
+      name: "activity_events_project_workspace_fk",
+    }).onDelete("cascade"),
     index("activity_events_workspace_created_at_id_idx").on(
       table.workspaceId,
       table.createdAt,
@@ -53,6 +60,11 @@ export const activityEvents = sqliteTable(
     ),
     index("activity_events_inquiry_created_at_id_idx").on(
       table.inquiryId,
+      table.createdAt,
+      table.id,
+    ),
+    index("activity_events_project_created_at_id_idx").on(
+      table.projectId,
       table.createdAt,
       table.id,
     ),
