@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router";
 import { AppShell } from "../components/app-shell";
+import { AccountPage } from "../features/auth/account-page";
 import { LoginPage } from "../features/auth/login-page";
 import { VerifyPage } from "../features/auth/verify-page";
 import { HomePage } from "../features/home/home-page";
@@ -20,6 +21,7 @@ export const router = createBrowserRouter([
         path: "login",
         Component: LoginPage,
       },
+      { path: "account", Component: AccountPage },
       {
         path: "auth/verify",
         Component: VerifyPage,

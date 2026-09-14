@@ -12,10 +12,18 @@ export type WorkspaceAccess = {
   role: InternalWorkspaceRole;
 };
 
+export type ClientProjectAccess = {
+  clientId: string;
+  projectId: string;
+  workspaceId: string;
+  role: "CLIENT";
+};
+
 export type Principal = {
-  kind: PrincipalKind;
   userId: string;
   workspaceAccess: readonly WorkspaceAccess[];
+  clientProjectAccess: readonly ClientProjectAccess[];
+  kind: PrincipalKind;
 };
 
 export type AuthenticatedSession = {
@@ -40,4 +48,16 @@ export function canAccessWorkspace(
   }
 
   return action === "READ" || access.role === "OWNER";
+}
+
+export function canAccessClientProject(
+  principal: Principal,
+  input: Pick<ClientProjectAccess, "clientId" | "projectId" | "workspaceId">,
+) {
+  return principal.clientProjectAccess.some(
+    (access) =>
+      access.clientId === input.clientId &&
+      access.projectId === input.projectId &&
+      access.workspaceId === input.workspaceId,
+  );
 }

@@ -25,9 +25,10 @@ export function HomePage() {
     return <p role="alert">{session.error.message}</p>;
   }
 
-  if (!session.data?.authenticated || session.data.kind !== "OWNER") {
+  if (!session.data?.authenticated) {
     return <Navigate replace to="/login" />;
   }
+  if (session.data.kind === "CLIENT") return <Navigate replace to="/account" />;
 
   return (
     <section className="auth-card" aria-labelledby="access-title">

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canAccessWorkspace, type Principal } from "./index";
 
 const owner: Principal = {
+  clientProjectAccess: [],
   kind: "OWNER",
   userId: "owner-user",
   workspaceAccess: [{ role: "OWNER", workspaceId: "workspace-a" }],

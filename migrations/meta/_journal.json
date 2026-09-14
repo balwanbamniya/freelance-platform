@@ -29,6 +29,13 @@
       "when": 1789296455280,
       "tag": "0003_serious_microchip",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1789358027714,
+      "tag": "0004_add_client_access",
+      "breakpoints": true
     }
   ]
 }

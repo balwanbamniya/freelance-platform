@@ -1,14 +1,14 @@
-export type OwnerMagicLinkMessage = {
+export type MagicLinkMessage = {
   idempotencyKey: string;
   loginUrl: string;
   recipient: string;
 };
 
 export interface EmailService {
-  sendOwnerMagicLink(message: OwnerMagicLinkMessage): Promise<void>;
+  sendMagicLink(message: MagicLinkMessage): Promise<void>;
 }
 
-export type SentEmail = OwnerMagicLinkMessage & { template: "owner-magic-link" };
+export type SentEmail = MagicLinkMessage & { template: "magic-link" };
 
 export function createTestEmailService() {
   const messages: SentEmail[] = [];
@@ -16,8 +16,8 @@ export function createTestEmailService() {
   return {
     messages,
     service: {
-      async sendOwnerMagicLink(message: OwnerMagicLinkMessage) {
-        messages.push({ ...message, template: "owner-magic-link" });
+      async sendMagicLink(message: MagicLinkMessage) {
+        messages.push({ ...message, template: "magic-link" });
       },
     } satisfies EmailService,
   };
@@ -34,7 +34,7 @@ function escapeHtml(value: string) {
 
 export function createResendEmailService(env: Cloudflare.Env): EmailService {
   return {
-    async sendOwnerMagicLink(message) {
+    async sendMagicLink(message) {
       const escapedLoginUrl = escapeHtml(message.loginUrl);
       const response = await fetch("https://api.resend.com/emails", {
         body: JSON.stringify({

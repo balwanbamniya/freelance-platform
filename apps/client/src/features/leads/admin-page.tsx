@@ -1,7 +1,10 @@
 import { Link } from "react-router";
+import { useSession } from "../auth/auth-query";
+import { ClientAccessForm } from "../client-access/client-access-form";
 import { OwnerGuard } from "./owner-guard";
 
 export function AdminPage() {
+  const session = useSession();
   return (
     <OwnerGuard>
       <section className="admin-stack">
@@ -11,6 +14,9 @@ export function AdminPage() {
         <Link className="primary-link" to="/admin/leads">
           Review leads
         </Link>
+        {session.data?.authenticated ? (
+          <ClientAccessForm workspaceId={session.data.workspaces[0]?.id ?? ""} />
+        ) : null}
       </section>
     </OwnerGuard>
   );

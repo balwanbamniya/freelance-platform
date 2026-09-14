@@ -3,7 +3,7 @@ import type { Principal } from "@clientflow/auth";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app";
 import { hashAuthToken } from "../lib/auth-tokens";
-import { requireOwnerWorkspace } from "../services/auth.service";
+import { requireClientProject, requireOwnerWorkspace } from "../services/auth.service";
 import { createTestEmailService } from "../services/email.service";
 
 const database =
@@ -20,6 +20,10 @@ let errorLog: ReturnType<typeof vi.spyOn>;
 
 async function resetDatabase() {
   await database.batch([
+    database.prepare("DELETE FROM project_members"),
+    database.prepare("DELETE FROM client_users"),
+    database.prepare("DELETE FROM projects"),
+    database.prepare("DELETE FROM clients"),
     database.prepare("DELETE FROM auth_sessions"),
     database.prepare("DELETE FROM magic_link_tokens"),
     database.prepare("DELETE FROM workspace_members"),
@@ -352,7 +356,7 @@ describe("owner magic-link authentication", () => {
 
   it("revokes an undelivered link and logs no recipient or token", async () => {
     const failedEmail = {
-      async sendOwnerMagicLink() {
+      async sendMagicLink() {
         throw new Error("provider response with sensitive detail");
       },
     };
@@ -444,6 +448,7 @@ describe("owner access boundaries", () => {
 
   it("rechecks owner membership and denies client or foreign-workspace principals", async () => {
     const owner: Principal = {
+      clientProjectAccess: [],
       kind: "OWNER",
       userId: "owner-user",
       workspaceAccess: [{ role: "OWNER", workspaceId: "workspace-a" }],
@@ -465,5 +470,192 @@ describe("owner access boundaries", () => {
     await expect(requireOwnerWorkspace(database, owner, "workspace-a")).rejects.toMatchObject({
       status: 403,
     });
+  });
+});
+
+describe("client authentication and access provisioning", () => {
+  async function signInOwner(
+    app: ReturnType<typeof createApp>,
+    email: ReturnType<typeof createTestEmailService>,
+  ) {
+    await app.request(
+      "/api/auth/magic-link",
+      request("/api/auth/magic-link", { email: "owner@clientflow.test" }),
+      env,
+    );
+    const verified = await app.request(
+      "/api/auth/magic-link/verify",
+      request("/api/auth/magic-link/verify", {
+        token: tokenFromMessage(email.messages[0]?.loginUrl ?? ""),
+      }),
+      env,
+    );
+    return verified.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+  }
+
+  async function createClientProject() {
+    await database.batch([
+      database
+        .prepare("INSERT INTO clients (id, workspace_id, name, primary_email) VALUES (?, ?, ?, ?)")
+        .bind("client-a", "workspace-a", "Client A", "primary@clientflow.test"),
+      database
+        .prepare("INSERT INTO projects (id, workspace_id, client_id, name) VALUES (?, ?, ?, ?)")
+        .bind("project-a", "workspace-a", "client-a", "Project A"),
+    ]);
+  }
+
+  it("does not send a client link to an uninvited existing user", async () => {
+    const email = createTestEmailService();
+    const app = createApp({
+      emailService: email.service,
+      now: () => now,
+      rateLimit: async () => true,
+    });
+    const response = await app.request(
+      "/api/auth/magic-link",
+      request("/api/auth/magic-link", { email: "client@clientflow.test" }),
+      env,
+    );
+    expect(response.status).toBe(202);
+    expect(email.messages).toHaveLength(0);
+  });
+
+  it("provisions one client project, delivers a client link, and denies access after revocation", async () => {
+    await createClientProject();
+    const ownerEmail = createTestEmailService();
+    const clientEmail = createTestEmailService();
+    const app = createApp({
+      adminClientAccess: {
+        emailService: clientEmail.service,
+        generateId: (() => {
+          let index = 0;
+          return () => `00000000-0000-4000-8000-${String(++index).padStart(12, "0")}`;
+        })(),
+        generateToken: () => "c".repeat(43),
+        now: Date.now,
+      },
+      emailService: ownerEmail.service,
+      now: Date.now,
+      rateLimit: async () => true,
+    });
+    const ownerCookie = await signInOwner(app, ownerEmail);
+    const provisioned = await app.request(
+      "/api/admin/client-access",
+      request(
+        "/api/admin/client-access",
+        {
+          clientId: "client-a",
+          email: "client@clientflow.test",
+          name: "Synthetic Client",
+          projectId: "project-a",
+          workspaceId: "workspace-a",
+        },
+        { Cookie: ownerCookie },
+      ),
+      env,
+    );
+    expect(provisioned.status).toBe(201);
+    expect(clientEmail.messages).toHaveLength(1);
+    const verified = await app.request(
+      "/api/auth/magic-link/verify",
+      request("/api/auth/magic-link/verify", {
+        token: tokenFromMessage(clientEmail.messages[0]?.loginUrl ?? ""),
+      }),
+      env,
+    );
+    expect(verified.status).toBe(200);
+    const clientCookie = verified.headers.get("Set-Cookie")?.split(";")[0] ?? "";
+    expect(await verified.json()).toMatchObject({
+      authenticated: true,
+      clientProjects: [
+        { clientId: "client-a", projectId: "project-a", workspaceId: "workspace-a" },
+      ],
+      kind: "CLIENT",
+    });
+    const clientPrincipal: Principal = {
+      clientProjectAccess: [
+        {
+          clientId: "client-a",
+          projectId: "project-a",
+          role: "CLIENT",
+          workspaceId: "workspace-a",
+        },
+      ],
+      kind: "CLIENT",
+      userId: "client-user",
+      workspaceAccess: [],
+    };
+    await expect(
+      requireClientProject(database, clientPrincipal, {
+        clientId: "client-a",
+        projectId: "project-a",
+        workspaceId: "workspace-a",
+      }),
+    ).resolves.toBeTruthy();
+    await expect(
+      requireClientProject(database, clientPrincipal, {
+        clientId: "client-a",
+        projectId: "project-a",
+        workspaceId: "workspace-b",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(
+      (
+        await app.request(
+          "/api/admin/client-access",
+          request(
+            "/api/admin/client-access",
+            {
+              clientId: "client-a",
+              email: "client@clientflow.test",
+              name: "Synthetic Client",
+              projectId: "project-a",
+              workspaceId: "workspace-a",
+            },
+            { Cookie: clientCookie },
+          ),
+          env,
+        )
+      ).status,
+    ).toBe(403);
+    await database
+      .prepare("UPDATE client_users SET revoked_at = ? WHERE user_id = ?")
+      .bind(Date.now(), "client-user")
+      .run();
+    const session = await app.request(
+      "/api/auth/session",
+      request("/api/auth/session", undefined, { Cookie: clientCookie }),
+      env,
+    );
+    expect(await session.json()).toEqual({ authenticated: false });
+    expect(session.headers.get("Set-Cookie")).toContain("Max-Age=0");
+  });
+
+  it("conceals cross-workspace client access provisioning targets", async () => {
+    await createClientProject();
+    const email = createTestEmailService();
+    const app = createApp({
+      adminClientAccess: { emailService: email.service, now: Date.now },
+      emailService: email.service,
+      now: Date.now,
+      rateLimit: async () => true,
+    });
+    const ownerCookie = await signInOwner(app, email);
+    const response = await app.request(
+      "/api/admin/client-access",
+      request(
+        "/api/admin/client-access",
+        {
+          clientId: "client-a",
+          email: "client@clientflow.test",
+          name: "Synthetic Client",
+          projectId: "project-a",
+          workspaceId: "workspace-b",
+        },
+        { Cookie: ownerCookie },
+      ),
+      env,
+    );
+    expect(response.status).toBe(403);
   });
 });

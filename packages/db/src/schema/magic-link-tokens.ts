@@ -3,7 +3,7 @@ import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-o
 import { idColumn, timestampColumns } from "./columns";
 import { users } from "./users";
 
-export const magicLinkPurposes = ["OWNER_LOGIN"] as const;
+export const magicLinkPurposes = ["OWNER_LOGIN", "CLIENT_LOGIN"] as const;
 export type MagicLinkPurpose = (typeof magicLinkPurposes)[number];
 
 export const magicLinkTokens = sqliteTable(
@@ -30,7 +30,10 @@ export const magicLinkTokens = sqliteTable(
       table.createdAt,
     ),
     check("magic_link_tokens_token_hash_length_check", sql`length(${table.tokenHash}) = 64`),
-    check("magic_link_tokens_purpose_check", sql`${table.purpose} = 'OWNER_LOGIN'`),
+    check(
+      "magic_link_tokens_purpose_check",
+      sql`${table.purpose} in ('OWNER_LOGIN', 'CLIENT_LOGIN')`,
+    ),
     check("magic_link_tokens_expiry_check", sql`${table.expiresAt} > ${table.createdAt}`),
     check(
       "magic_link_tokens_consumption_check",

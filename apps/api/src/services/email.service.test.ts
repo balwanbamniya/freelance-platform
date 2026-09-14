@@ -14,7 +14,7 @@ describe("Resend email adapter", () => {
       RESEND_API_KEY: "re_synthetic",
     } as unknown as Cloudflare.Env;
 
-    await createResendEmailService(env).sendOwnerMagicLink({
+    await createResendEmailService(env).sendMagicLink({
       idempotencyKey: "owner-magic-link/token-id",
       loginUrl: 'https://client.example.test/auth/verify?next=a&b="unsafe"#token=opaque',
       recipient: "owner@example.test",
@@ -47,7 +47,7 @@ describe("Resend email adapter", () => {
       createResendEmailService({
         EMAIL_FROM: "ClientFlow <auth@example.test>",
         RESEND_API_KEY: "re_synthetic",
-      } as unknown as Cloudflare.Env).sendOwnerMagicLink({
+      } as unknown as Cloudflare.Env).sendMagicLink({
         idempotencyKey: "owner-magic-link/token-id",
         loginUrl: "https://client.example.test/auth/verify#token=opaque",
         recipient: "owner@example.test",

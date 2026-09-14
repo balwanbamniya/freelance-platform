@@ -20,6 +20,7 @@ const migrationSql = [
   "0001_auth_access.sql",
   "0002_add_inquiries.sql",
   "0003_serious_microchip.sql",
+  "0004_add_client_access.sql",
 ]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
@@ -101,8 +102,12 @@ describe("baseline identity migration", () => {
       expect(tables).toEqual([
         "activity_events",
         "auth_sessions",
+        "client_users",
+        "clients",
         "inquiries",
         "magic_link_tokens",
+        "project_members",
+        "projects",
         "users",
         "workspace_members",
         "workspaces",
@@ -285,14 +290,7 @@ describe("baseline identity migration", () => {
         )
         .run("session", "user-owner", sessionHash, expiresAt, createdAt, createdAt);
 
-      expect(magicLinkPurposes).toEqual(["OWNER_LOGIN"]);
-      expect(() =>
-        database
-          .prepare(
-            "INSERT INTO magic_link_tokens (id, user_id, token_hash, purpose, expires_at) VALUES (?, ?, ?, ?, ?)",
-          )
-          .run("invalid-purpose", "user-owner", "c".repeat(64), "CLIENT_LOGIN", expiresAt),
-      ).toThrow();
+      expect(magicLinkPurposes).toEqual(["OWNER_LOGIN", "CLIENT_LOGIN"]);
       expect(() =>
         database
           .prepare(
@@ -311,6 +309,47 @@ describe("baseline identity migration", () => {
         count: 0,
       });
       expect(database.prepare("SELECT count(*) AS count FROM magic_link_tokens").get()).toEqual({
+        count: 0,
+      });
+    });
+  });
+
+  it("enforces client, project, and user membership tenant relationships", () => {
+    withDatabase((database) => {
+      insertUser(database, "owner-a", "owner-a@example.test");
+      insertUser(database, "owner-b", "owner-b@example.test");
+      insertUser(database, "client-user", "client@example.test");
+      insertWorkspace(database, "workspace-a", "owner-a", "a");
+      insertWorkspace(database, "workspace-b", "owner-b", "b");
+      database
+        .prepare("INSERT INTO clients (id, workspace_id, name, primary_email) VALUES (?, ?, ?, ?)")
+        .run("client-a", "workspace-a", "Client A", "client@example.test");
+      database
+        .prepare("INSERT INTO clients (id, workspace_id, name, primary_email) VALUES (?, ?, ?, ?)")
+        .run("client-b", "workspace-b", "Client B", "client-b@example.test");
+      database
+        .prepare("INSERT INTO projects (id, workspace_id, client_id, name) VALUES (?, ?, ?, ?)")
+        .run("project-a", "workspace-a", "client-a", "Project A");
+      expect(() =>
+        database
+          .prepare("INSERT INTO projects (id, workspace_id, client_id, name) VALUES (?, ?, ?, ?)")
+          .run("project-invalid", "workspace-b", "client-a", "Invalid"),
+      ).toThrow();
+      database
+        .prepare("INSERT INTO client_users (client_id, user_id) VALUES (?, ?)")
+        .run("client-a", "client-user");
+      database
+        .prepare("INSERT INTO project_members (project_id, client_id, user_id) VALUES (?, ?, ?)")
+        .run("project-a", "client-a", "client-user");
+      expect(() =>
+        database
+          .prepare("INSERT INTO project_members (project_id, client_id, user_id) VALUES (?, ?, ?)")
+          .run("project-a", "client-b", "client-user"),
+      ).toThrow();
+      database
+        .prepare("DELETE FROM client_users WHERE client_id = ? AND user_id = ?")
+        .run("client-a", "client-user");
+      expect(database.prepare("SELECT count(*) AS count FROM project_members").get()).toEqual({
         count: 0,
       });
     });

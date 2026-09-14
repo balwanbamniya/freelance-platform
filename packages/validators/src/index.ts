@@ -1,4 +1,5 @@
 export { magicLinkRequest, magicLinkToken, magicLinkVerification } from "./auth";
+export { type ClientAccessProvision, clientAccessProvision } from "./client-access";
 export { normalizedEmail, normalizedHttpUrl } from "./contact";
 export {
   budgetRanges,

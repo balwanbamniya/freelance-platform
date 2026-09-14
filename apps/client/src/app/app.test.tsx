@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../components/app-shell";
+import { AccountPage } from "../features/auth/account-page";
 import * as authApi from "../features/auth/auth-api";
 import { LoginPage } from "../features/auth/login-page";
 import { VerifyPage } from "../features/auth/verify-page";
@@ -21,6 +22,7 @@ const ownerSession = {
   authenticated: true as const,
   expiresAt: 1_800_000_000_000,
   kind: "OWNER" as const,
+  clientProjects: [],
   user: { email: "owner@clientflow.test", id: "owner-user", name: "Synthetic Owner" },
   workspaces: [{ id: "workspace-a", name: "Workspace A", role: "OWNER" as const, slug: "a" }],
 };
@@ -37,6 +39,7 @@ function renderApp(initialEntry: string) {
           <Route Component={AppShell}>
             <Route index Component={HomePage} />
             <Route path="login" Component={LoginPage} />
+            <Route path="account" Component={AccountPage} />
             <Route path="auth/verify" Component={VerifyPage} />
             <Route path="*" Component={NotFoundPage} />
           </Route>
@@ -74,6 +77,27 @@ describe("client authentication shell", () => {
 
     expect(await screen.findByRole("heading", { name: "Sign in to ClientFlow" })).toBeVisible();
     expect(screen.getByLabelText("Email address")).toHaveAttribute("type", "email");
+  });
+
+  it("routes a provisioned client to their account rather than owner controls", async () => {
+    vi.mocked(authApi.getSession).mockResolvedValue({
+      authenticated: true,
+      clientProjects: [
+        {
+          clientId: "client-a",
+          projectId: "project-a",
+          role: "CLIENT",
+          workspaceId: "workspace-a",
+        },
+      ],
+      expiresAt: 1_800_000_000_000,
+      kind: "CLIENT",
+      user: { email: "client@clientflow.test", id: "client-user", name: "Synthetic Client" },
+      workspaces: [],
+    });
+    renderApp("/");
+    expect(await screen.findByRole("heading", { name: "Signed in to ClientFlow" })).toBeVisible();
+    expect(screen.getByText("client@clientflow.test")).toBeVisible();
   });
 
   it("shows the same check-email state after requesting a link", async () => {

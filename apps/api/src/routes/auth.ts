@@ -9,7 +9,7 @@ import { parseJson } from "../lib/request-validation";
 import { clearSessionCookie, readSessionCookie, writeSessionCookie } from "../lib/session-cookie";
 import { clientOrigin, requireClientAppOrigin } from "../middleware/auth-origin";
 import { authSecret, createSessionAuthentication } from "../middleware/session-auth";
-import { issueOwnerMagicLink, revokeSession, verifyOwnerMagicLink } from "../services/auth.service";
+import { issueMagicLink, revokeSession, verifyMagicLink } from "../services/auth.service";
 import {
   type AuthRateLimit,
   cloudflareAuthRateLimit,
@@ -48,7 +48,7 @@ export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
         throw new RateLimited();
       }
 
-      const result = await issueOwnerMagicLink({
+      const result = await issueMagicLink({
         clientOrigin: clientOrigin(context.env),
         database: databaseBinding(context.env),
         email: input.email,
@@ -72,7 +72,7 @@ export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
       }
 
       const input = await parseJson(context.req.raw, magicLinkVerification);
-      const result = await verifyOwnerMagicLink({
+      const result = await verifyMagicLink({
         database: databaseBinding(context.env),
         generateToken,
         now: now(),

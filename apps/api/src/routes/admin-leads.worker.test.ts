@@ -197,7 +197,7 @@ describe("owner lead workflow", () => {
           env,
         )
       ).status,
-    ).toBe(403);
+    ).toBe(401);
     const owner = await cookie("owner-a");
     expect(
       (
@@ -216,6 +216,6 @@ describe("owner lead workflow", () => {
     expect(
       (await app.request("/api/admin/leads?workspaceId=workspace-a", init("GET", owner), env))
         .status,
-    ).toBe(403);
+    ).toBe(401);
   });
 });

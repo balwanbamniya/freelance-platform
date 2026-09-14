@@ -8,6 +8,14 @@ export {
   type NewActivityEvent,
 } from "./activity-events";
 export { type AuthSession, authSessions, type NewAuthSession } from "./auth-sessions";
+export {
+  type ClientUser,
+  type ClientUserRole,
+  clientUserRoles,
+  clientUsers,
+  type NewClientUser,
+} from "./client-users";
+export { type Client, type ClientStatus, clientStatuses, clients, type NewClient } from "./clients";
 export { createId } from "./columns";
 export {
   type Inquiry,
@@ -27,6 +35,20 @@ export {
   magicLinkTokens,
   type NewMagicLinkToken,
 } from "./magic-link-tokens";
+export {
+  type NewProjectMember,
+  type ProjectMember,
+  type ProjectMemberRole,
+  projectMemberRoles,
+  projectMembers,
+} from "./project-members";
+export {
+  type NewProject,
+  type Project,
+  type ProjectStatus,
+  projectStatuses,
+  projects,
+} from "./projects";
 export { type NewUser, type User, users } from "./users";
 export {
   type NewWorkspaceMember,
