@@ -63,6 +63,18 @@ export {
   projectStatuses,
   projects,
 } from "./projects";
+export {
+  type NewProposalMilestone,
+  type ProposalMilestone,
+  proposalMilestones,
+} from "./proposal-milestones";
+export {
+  type NewProposal,
+  type Proposal,
+  type ProposalStatus,
+  proposalStatuses,
+  proposals,
+} from "./proposals";
 export { type NewUser, type User, users } from "./users";
 export {
   type NewWorkspaceMember,

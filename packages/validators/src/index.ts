@@ -56,4 +56,17 @@ export {
   userIdParam,
   workspaceIdQuery,
 } from "./project";
+export {
+  type ProposalCreateCommand,
+  type ProposalMilestoneCommand,
+  type ProposalStatus,
+  type ProposalUpdateCommand,
+  proposalCreateCommand,
+  proposalIdParam,
+  proposalListQuery,
+  proposalMilestoneCommand,
+  proposalStatus,
+  proposalStatuses,
+  proposalUpdateCommand,
+} from "./proposal";
 export { type BoundedTextOptions, optionalText, requiredText } from "./text";

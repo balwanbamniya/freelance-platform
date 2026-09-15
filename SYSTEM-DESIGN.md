@@ -648,6 +648,10 @@ proposals
 
 If the raw public token must be used for direct lookup, design storage carefully. Prefer not to expose it through logs or normal admin DTOs.
 
+P3-01 authoring keeps drafts editable only. The immutable reissue policy is documented in
+[`docs/PROPOSAL-REVISION-POLICY.md`](docs/PROPOSAL-REVISION-POLICY.md): later sent versions are
+never overwritten, and a successor version revokes the former capability only when it is reissued.
+
 Potential child tables:
 
 ```text

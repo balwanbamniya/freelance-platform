@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { idColumn, timestampColumns } from "./columns";
 import { workspaces } from "./workspaces";
 
@@ -47,6 +47,7 @@ export const inquiries = sqliteTable(
     ...timestampColumns(),
   },
   (table) => [
+    uniqueIndex("inquiries_id_workspace_unique").on(table.id, table.workspaceId),
     index("inquiries_workspace_status_created_at_idx").on(
       table.workspaceId,
       table.status,

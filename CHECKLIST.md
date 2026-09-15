@@ -419,17 +419,25 @@ sessions and removed only the recorded synthetic graph while preserving the prod
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-01) · **Depends on:** P1-04, P2-02.
 
-- [ ] Add proposal schema, token-hash lookup indexes, proposal-to-project uniqueness and shared validators for scope, deliverables, assumptions, timeline, amount/currency, revision/support terms and validity.
+- [x] Add proposal schema, token-hash lookup indexes, proposal-to-project uniqueness and shared validators for scope, deliverables, assumptions, timeline, amount/currency, revision/support terms and validity.
 
-- [ ] Build /admin/proposals and /admin/proposals/:proposalId with draft creation/editing, milestone authoring and controlled sending/revision behavior.
+- [x] Build /admin/proposals and /admin/proposals/:proposalId with draft creation/editing, milestone authoring and controlled sending/revision behavior.
 
-- [ ] Validate lead/workspace relationship and proposal lifecycle in services; document how changed proposals are reissued and previous capabilities invalidated.
+- [x] Validate lead/workspace relationship and proposal lifecycle in services; document how changed proposals are reissued and previous capabilities invalidated.
 
-- [ ] Test draft validation, owner-only access, wrong-workspace leads, illegal edits/transitions and preserved accepted proposal content.
+- [x] Test draft validation, owner-only access, wrong-workspace leads, illegal edits/transitions and preserved accepted proposal content.
 
 **Acceptance:** An owner can prepare a valid proposal tied to a qualified lead, with stable terms and proposed milestones suitable for conversion.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally on 2026-09-15. `0008_p3_proposal_authoring.sql` and the
+new Drizzle schema add workspace-scoped proposals/proposed milestones, token-hash/project uniqueness,
+and tenant-consistent foreign keys. Owner-only Worker integration tests cover draft authoring, foreign
+workspace/ineligible leads, malformed/expired terms, and accepted-content immutability; validator,
+schema, and React tests cover canonical terms, database constraints, UI states, milestone authoring,
+and cache refresh. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and
+`pnpm --filter @clientflow/db db:check`; API local smoke applied `0008` in an isolated D1 database.
+P3-02 sending, token issuance, public routes, and deployment acceptance remain intentionally out of
+scope and unchecked.
 
 <a id="p3-02"></a>
 
