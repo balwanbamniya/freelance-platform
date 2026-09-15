@@ -71,7 +71,9 @@ pnpm --filter @clientflow/api run owner:provision -- --env local
 Use `--env staging` only against an intentionally empty remote staging database. The command
 hardcodes `OWNER`, creates the identity/workspace/membership in one D1 batch, refuses a second
 workspace, verifies the invariant, and removes its permission-restricted temporary SQL file.
-Production provisioning remains unavailable until the separate production D1 binding exists.
+Production provisioning uses the committed default production D1 binding and must be run only for an
+intentionally empty database, following `docs/PHASE2-OPERATIONS.md`. The command still refuses a
+second workspace and does not accept a role input.
 
 Start all applications with `pnpm dev`, or run them independently:
 

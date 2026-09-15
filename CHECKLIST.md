@@ -294,17 +294,24 @@ Worker suite.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p2-02) · **Depends on:** P2-01.
 
-- [ ] Implement owner client/project create, read and update services and /admin/clients, /admin/clients/:clientId, /admin/projects and /admin/projects/:projectId; assign project access explicitly.
+- [x] Implement owner client/project create, read and update services and /admin/clients, /admin/clients/:clientId, /admin/projects and /admin/projects/:projectId; assign project access explicitly.
 
-- [ ] Build /dashboard, /projects, /projects/:projectId and overview routes with project status, next actions and progress derived from milestones.
+- [x] Build /dashboard, /projects, /projects/:projectId and overview routes with project status, next actions and progress derived from milestones.
 
-- [ ] Add controlled project activation, delivery and completion actions with completion timestamp and PROJECT_CREATED/PROJECT_COMPLETED activity; use preview/delivery URLs until R2 files arrive.
+- [x] Add controlled project activation, delivery and completion actions with completion timestamp and PROJECT_CREATED/PROJECT_COMPLETED activity; use preview/delivery URLs until R2 files arrive.
 
-- [ ] Validate tenant-consistent foreign keys and legal project actions server-side; test inaccessible projects, empty dashboards, mutation failures and query invalidation.
+- [x] Validate tenant-consistent foreign keys and legal project actions server-side; test inaccessible projects, empty dashboards, mutation failures and query invalidation.
 
 **Acceptance:** An owner can create and manage a client engagement and the assigned client sees only its authorized overview; completion and activity remain consistent.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed and released 2026-09-15 in merge `0bb9b20`. Typed owner
+client/project services and UI, explicit access provisioning, access-scoped client collections,
+server-derived progress/next actions, strict `DRAFT -> ACTIVE -> DELIVERED -> COMPLETED` actions,
+transition fences, composite tenant keys and atomic project activity are covered by validator, D1,
+Worker, React and local Playwright tests. The production synthetic engagement reached `COMPLETED`
+with start/completion timestamps and exactly one `PROJECT_CREATED` and `PROJECT_COMPLETED`; its
+assigned client saw the completed project while a real unassigned control project returned concealed
+not-found. All recorded synthetic rows were removed after evidence capture.
 
 <a id="p2-03"></a>
 
@@ -312,17 +319,23 @@ Worker suite.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p2-03) · **Depends on:** P2-02.
 
-- [ ] Add ordered milestone schema, shared validators, owner management APIs/UI and client milestone views with due dates, preview URLs and review timestamps.
+- [x] Add ordered milestone schema, shared validators, owner management APIs/UI and client milestone views with due dates, preview URLs and review timestamps.
 
-- [ ] Implement start, ready-for-review, request-changes and approve services with same-project membership checks and legal transition guards; require review feedback for a change request.
+- [x] Implement start, ready-for-review, request-changes and approve services with same-project membership checks and legal transition guards; require review feedback for a change request.
 
-- [ ] Write milestone state, associated feedback and activity atomically where applicable; derive progress on the server and refresh affected client/owner queries.
+- [x] Write milestone state, associated feedback and activity atomically where applicable; derive progress on the server and refresh affected client/owner queries.
 
-- [ ] Test the complete revision loop, forbidden client schedule/status edits, duplicate/concurrent review actions, wrong-project milestone IDs and rollback when activity persistence fails.
+- [x] Test the complete revision loop, forbidden client schedule/status edits, duplicate/concurrent review actions, wrong-project milestone IDs and rollback when activity persistence fails.
 
 **Acceptance:** A client requests revisions, the owner resubmits and the client approves; illegal or racing actions cannot corrupt milestone state, feedback, progress or activity.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed and released 2026-09-15 in merge `0bb9b20`. Migration `0006`
+adds ordered milestones and review timestamps and `0007` adds unique transition fences. Shared
+validators, guarded services and owner/client UI cover edit, start, review, change-request,
+resubmission and approval. Worker tests prove membership/project checks, illegal and racing action
+rejection, required feedback, forced activity rollback and exact cache invalidation. The real
+production journey completed the full revision loop; D1 showed one approved milestone, one
+change-request comment/event, one approval event and the expected two review submissions.
 
 <a id="p2-04"></a>
 
@@ -330,17 +343,23 @@ Worker suite.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p2-04) · **Depends on:** P2-02, P2-03.
 
-- [ ] Implement scoped comment APIs and project feedback UI; validate content bounds and verify any linked milestone belongs to the authorized project.
+- [x] Implement scoped comment APIs and project feedback UI; validate content bounds and verify any linked milestone belongs to the authorized project.
 
-- [ ] Implement project activity APIs/UI with stable created_at/id ordering, bounded pages and cursor pagination; expose only client-safe event DTOs.
+- [x] Implement project activity APIs/UI with stable created_at/id ordering, bounded pages and cursor pagination; expose only client-safe event DTOs.
 
-- [ ] Test comment permissions, unsafe rendered content, event ordering and pagination, empty/error states and mutation-driven cache refresh.
+- [x] Test comment permissions, unsafe rendered content, event ordering and pagination, empty/error states and mutation-driven cache refresh.
 
-- [ ] Extend Playwright coverage through client sign-in, feedback, requested changes, resubmission, approval and project completion; assert expected timeline events and explicit negative isolation cases.
+- [x] Extend Playwright coverage through client sign-in, feedback, requested changes, resubmission, approval and project completion; assert expected timeline events and explicit negative isolation cases.
 
 **Acceptance:** Authorized users can exchange feedback and navigate complete, correctly ordered activity without seeing internal-only or another project’s data.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed and released 2026-09-15 in merge `0bb9b20`. Owner and assigned
+client comments are project-scoped and milestone linkage is validated. Client activity uses an
+allowlisted DTO and stable `(created_at DESC, id DESC)` cursor pages with bounded load-more UI.
+Worker/React tests cover permissions, invalid cursors, stable pagination, unsafe text, empty/error
+states and refresh behavior; the nine-test local Playwright suite includes the complete Phase 2
+journey. Production rendered script-like feedback as inert text, showed the expected ordered safe
+timeline, denied owner routes to the client and concealed the unassigned project.
 
 <a id="p2-05"></a>
 
@@ -348,23 +367,41 @@ Worker suite.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p2-05) · **Depends on:** P0-04, P2-01, P2-02, P2-03, P2-04.
 
-- [ ] Configure production D1, domain routing/TLS, Worker bindings, Turnstile and email secrets; verify SPA deep links, cookie/CORS/CSRF behavior and email callbacks on deployed origins.
+- [x] Configure production D1, domain routing/TLS, Worker bindings, Turnstile and email secrets; verify SPA deep links, cookie/CORS/CSRF behavior and email callbacks on deployed origins.
 
-- [ ] Apply reviewed migrations using a documented backup/recovery and deployment order; exercise restore/recovery in staging and document forward-fix versus compatible application rollback.
+- [x] Apply reviewed migrations using a documented backup/recovery and deployment order; exercise restore/recovery in staging and document forward-fix versus compatible application rollback.
 
-- [ ] Run CI and staging E2E/security checks; verify structured redacted logs, error diagnosis, owner bootstrap and session revocation procedures.
+- [x] Run CI and staging E2E/security checks; verify structured redacted logs, error diagnosis, owner bootstrap and session revocation procedures.
 
-- [ ] Document deployment/smoke checks, operator onboarding and known phase limits; test one synthetic engagement in the production topology before onboarding real customers.
+- [x] Document deployment/smoke checks, operator onboarding and known phase limits; test one synthetic engagement in the production topology before onboarding real customers.
 
 **Acceptance:** The release checklist has evidence for deployed auth, inquiry and client review, isolated resources, working email, recoverable migrations and safe operational logs.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Released 2026-09-15 from merged commit `0bb9b20` (release tree `d626a0f`).
+The repaired staging deployment applied `0004`-`0007`, promoted API/start/client in order and passed
+the post-merge GitHub `Staging E2E smoke` rerun `34833267119` (5 passed, 4 production-only journeys
+skipped). A temporary APAC D1 applied `0000`-`0007`, restored a mutated sentinel from Time Travel and
+was deleted after verification. Production D1 `9765d6ea-21d1-46b0-93f6-320240723acb` was captured
+at a pre-migration bookmark, migrated through `0007`, and provisioned with the single trusted owner.
+Production versions are API `49b6ab6c-cdb8-45a8-881d-c340703bef52`, start
+`a7d28921-e0a9-407e-9f1c-55ece80df4ec`, and client
+`619deb4b-7951-45c3-91d4-b6313fe2a1ee`. Custom-domain TLS/SPAs, exact CORS, foreign-origin/CSRF
+denial, secure host-only session behavior, real Turnstile intake, Resend delivery/callbacks,
+structured route-only application logs, owner provisioning and session revocation all passed.
+`docs/PHASE2-OPERATIONS.md` records deployment, recovery/rollback, onboarding, diagnostics, cleanup
+and deferred proposal/R2/later-phase limits. Synthetic production data and sessions were removed;
+the owner invariant remains exactly one.
 
 ### Phase 2 completion gate
 
-- [ ] The owner provisions a client/project, the client signs in and completes a revision/approval journey, and project completion is recorded. Isolation, CI, staging E2E and the production readiness workstream all pass before real client use.
+- [x] The owner provisions a client/project, the client signs in and completes a revision/approval journey, and project completion is recorded. Isolation, CI, staging E2E and the production readiness workstream all pass before real client use.
 
-**Gate evidence:** Not yet recorded.
+**Gate evidence:** Closed 2026-09-15. Merge `0bb9b20`, the green post-merge staging rerun,
+successful recovery drill, production versions and D1 evidence above prove the Phase 2 gate. The
+real production browser journey alternated one-time owner/client sessions through revision,
+resubmission, approval, delivery and completion; D1 confirmed exactly-once activity and server-derived
+state, and the client was denied a real unassigned project. Guarded cleanup revoked the drill
+sessions and removed only the recorded synthetic graph while preserving the production owner.
 
 <a id="phase-3"></a>
 
