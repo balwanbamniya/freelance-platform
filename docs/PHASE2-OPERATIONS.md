@@ -66,6 +66,12 @@ a session.
   disabled, and logs must contain no cookie, authorization header, token, secret, email body, SQL, or
   provider response body.
 
+The application logger records the normalized route rather than the raw URL. Persisted platform logs
+use Wrangler's `redact_query_string` setting and platform invocation logs are disabled. An
+authenticated live `wrangler tail` transport can still include the raw request URL in its event
+wrapper, so never place credentials in query strings and do not retain tail wrappers as release
+artifacts; use the structured application log entry for diagnosis.
+
 ## Guarded synthetic cleanup
 
 Record the synthetic IDs as they are created. Before cleanup, assert the project/client/email values
