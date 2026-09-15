@@ -11,6 +11,8 @@ const labels: Record<LeadStatus, string> = {
   INQUIRY: "Inquiry",
   QUALIFIED: "Qualify",
   DISCOVERY: "Start discovery",
+  PROPOSAL_SENT: "Proposal sent",
+  DECLINED: "Declined",
   DISQUALIFIED: "Disqualify",
   LOST: "Mark lost",
 };

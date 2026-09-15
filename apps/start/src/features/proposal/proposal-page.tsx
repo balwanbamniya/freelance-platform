@@ -1,0 +1,121 @@
+import { Button, Textarea } from "@clientflow/ui";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useParams } from "react-router";
+import { TurnstileWidget } from "../inquiry/turnstile-widget";
+import { declineProposal, getPublicProposal, requestChanges } from "./proposal-api";
+
+function Money({ amountMinor, currency }: { amountMinor: number; currency: string }) {
+  return (
+    <p>
+      {new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amountMinor / 100)}
+    </p>
+  );
+}
+export function ProposalPage() {
+  const { token = "" } = useParams();
+  const proposal = useQuery({
+    queryKey: ["public-proposal", token],
+    queryFn: () => getPublicProposal(token),
+    enabled: Boolean(token),
+  });
+  const [note, setNote] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState<string>();
+  const [reset, setReset] = useState(0);
+  const changes = useMutation({
+    mutationFn: () => requestChanges(token, note, turnstileToken ?? ""),
+    onSuccess: () => proposal.refetch(),
+  });
+  const decline = useMutation({
+    mutationFn: () => declineProposal(token, turnstileToken ?? ""),
+    onSuccess: () => proposal.refetch(),
+  });
+  if (proposal.isPending) return <p role="status">Loading proposal…</p>;
+  if (proposal.isError || proposal.data.state === "UNAVAILABLE")
+    return (
+      <section>
+        <h1>Proposal unavailable</h1>
+        <p>This proposal is unavailable or has been replaced.</p>
+      </section>
+    );
+  if (proposal.data.state !== "ACTIVE") {
+    const copy =
+      proposal.data.state === "EXPIRED"
+        ? ["Proposal expired", "This proposal is no longer available for review."]
+        : proposal.data.state === "CHANGES_REQUESTED"
+          ? ["Changes requested", "Your request has been sent to the project owner."]
+          : ["Proposal declined", "Your response has been recorded."];
+    return (
+      <section>
+        <h1>{copy[0]}</h1>
+        <p>{copy[1]}</p>
+      </section>
+    );
+  }
+  const active = proposal.data;
+  const valid = Boolean(turnstileToken && note.trim());
+  return (
+    <section className="admin-stack">
+      <h1>{active.title}</h1>
+      <p>{active.scope}</p>
+      <Money amountMinor={active.amountMinor} currency={active.currency} />
+      <p>Valid until {new Date(active.validUntil).toLocaleDateString()}</p>
+      <h2>Deliverables</h2>
+      <ul>
+        {active.deliverables.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <h2>Assumptions</h2>
+      <ul>
+        {active.assumptions.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <h2>Proposed milestones</h2>
+      <ol>
+        {active.milestones.map((item) => (
+          <li key={item.position}>
+            <strong>{item.title}</strong>
+            {item.description ? ` — ${item.description}` : ""}
+          </li>
+        ))}
+      </ol>
+      <h2>Acceptance</h2>
+      <p>
+        Online acceptance and project onboarding will be available shortly. No client access is
+        granted from this page.
+      </p>
+      <h2>Request changes</h2>
+      <label htmlFor="proposal-note">What should change?</label>
+      <Textarea
+        id="proposal-note"
+        maxLength={4000}
+        onChange={(event) => setNote(event.target.value)}
+        required
+        value={note}
+      />
+      <TurnstileWidget
+        action="proposal_request_changes"
+        onToken={setTurnstileToken}
+        resetSignal={reset}
+      />
+      <Button disabled={!valid || changes.isPending} onClick={() => changes.mutate()}>
+        {changes.isPending ? "Sending…" : "Request changes"}
+      </Button>
+      <Button
+        disabled={!turnstileToken || decline.isPending}
+        onClick={() => {
+          decline.mutate();
+          setReset((value) => value + 1);
+        }}
+        variant="outline"
+      >
+        Decline proposal
+      </Button>
+      {changes.error || decline.error ? (
+        <p role="alert">{(changes.error ?? decline.error)?.message}</p>
+      ) : null}
+    </section>
+  );
+}

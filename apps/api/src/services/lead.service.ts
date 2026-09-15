@@ -6,6 +6,8 @@ const transitions: Record<LeadStatus, readonly LeadStatus[]> = {
   INQUIRY: ["QUALIFIED", "DISQUALIFIED", "LOST"],
   QUALIFIED: ["DISCOVERY", "LOST"],
   DISCOVERY: ["LOST"],
+  PROPOSAL_SENT: [],
+  DECLINED: [],
   DISQUALIFIED: [],
   LOST: [],
 };

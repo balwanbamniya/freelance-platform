@@ -31,6 +31,7 @@ declare global {
 }
 
 export type InquiryVerificationProps = {
+  action?: string;
   onToken(token: string | undefined): void;
   resetSignal: number;
 };
@@ -69,7 +70,11 @@ function loadTurnstile() {
   });
 }
 
-export function TurnstileWidget({ onToken, resetSignal }: InquiryVerificationProps) {
+export function TurnstileWidget({
+  action = "inquiry_submit",
+  onToken,
+  resetSignal,
+}: InquiryVerificationProps) {
   const container = useRef<HTMLDivElement>(null);
   const widgetId = useRef<TurnstileWidgetId | undefined>(undefined);
   const [status, setStatus] = useState("Verification is loading.");
@@ -84,7 +89,7 @@ export function TurnstileWidget({ onToken, resetSignal }: InquiryVerificationPro
         }
 
         widgetId.current = window.turnstile.render(container.current, {
-          action: "inquiry_submit",
+          action,
           appearance: "interaction-only",
           callback(token) {
             onToken(token);
@@ -119,7 +124,7 @@ export function TurnstileWidget({ onToken, resetSignal }: InquiryVerificationPro
       widgetId.current = undefined;
       onToken(undefined);
     };
-  }, [onToken]);
+  }, [action, onToken]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetId.current && window.turnstile) {

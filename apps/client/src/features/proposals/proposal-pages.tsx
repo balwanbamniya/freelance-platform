@@ -11,6 +11,10 @@ import {
   getProposal,
   listProposals,
   proposalKeys,
+  reissueProposal,
+  resendProposal,
+  revokeProposal,
+  sendProposal,
   updateProposal,
 } from "./proposal-api";
 
@@ -373,6 +377,22 @@ function ProposalDetailEditor({
       ]),
   });
   const editable = item.status === "DRAFT";
+  const action = useMutation<unknown, Error, "send" | "resend" | "revoke" | "reissue">({
+    mutationFn: (name: "send" | "resend" | "revoke" | "reissue") => {
+      if (name === "send") return sendProposal(item.id, currentWorkspaceId);
+      if (name === "resend") return resendProposal(item.id, currentWorkspaceId);
+      if (name === "revoke") return revokeProposal(item.id, currentWorkspaceId);
+      return reissueProposal(item.id, currentWorkspaceId);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: proposalKeys.detail(currentWorkspaceId, item.id),
+        }),
+        queryClient.invalidateQueries({ queryKey: proposalKeys.list(currentWorkspaceId) }),
+      ]);
+    },
+  });
   return (
     <section className="admin-stack">
       <Link to="/admin/proposals">← All proposals</Link>
@@ -397,6 +417,40 @@ function ProposalDetailEditor({
         ) : null}
         <ErrorMessage error={update.error} />
       </form>
+      <section aria-label="Proposal delivery">
+        {item.status === "DRAFT" ? (
+          <Button disabled={action.isPending} onClick={() => action.mutate("send")}>
+            Send proposal
+          </Button>
+        ) : null}
+        {item.status === "SENT" ? (
+          <>
+            <Button
+              disabled={action.isPending}
+              onClick={() => action.mutate("resend")}
+              variant="outline"
+            >
+              Resend proposal
+            </Button>
+            <Button
+              disabled={action.isPending}
+              onClick={() => action.mutate("revoke")}
+              variant="outline"
+            >
+              Revoke proposal
+            </Button>
+            <Button disabled={action.isPending} onClick={() => action.mutate("reissue")}>
+              Create revision
+            </Button>
+          </>
+        ) : null}
+        {item.status === "CHANGES_REQUESTED" ? (
+          <Button disabled={action.isPending} onClick={() => action.mutate("reissue")}>
+            Create revision
+          </Button>
+        ) : null}
+        <ErrorMessage error={action.error} />
+      </section>
     </section>
   );
 }

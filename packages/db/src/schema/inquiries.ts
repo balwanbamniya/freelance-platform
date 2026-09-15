@@ -7,6 +7,8 @@ export const inquiryStatuses = [
   "INQUIRY",
   "QUALIFIED",
   "DISCOVERY",
+  "PROPOSAL_SENT",
+  "DECLINED",
   "DISQUALIFIED",
   "LOST",
 ] as const;
@@ -126,7 +128,7 @@ export const inquiries = sqliteTable(
     ),
     check(
       "inquiries_status_check",
-      sql`${table.status} in ('INQUIRY', 'QUALIFIED', 'DISCOVERY', 'DISQUALIFIED', 'LOST')`,
+      sql`${table.status} in ('INQUIRY', 'QUALIFIED', 'DISCOVERY', 'PROPOSAL_SENT', 'DECLINED', 'DISQUALIFIED', 'LOST')`,
     ),
   ],
 );

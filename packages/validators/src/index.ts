@@ -57,16 +57,23 @@ export {
   workspaceIdQuery,
 } from "./project";
 export {
+  type ProposalChangeRequestCommand,
   type ProposalCreateCommand,
+  type ProposalDeclineCommand,
   type ProposalMilestoneCommand,
+  type ProposalOwnerActionCommand,
   type ProposalStatus,
   type ProposalUpdateCommand,
+  proposalChangeRequestCommand,
   proposalCreateCommand,
+  proposalDeclineCommand,
   proposalIdParam,
   proposalListQuery,
   proposalMilestoneCommand,
+  proposalOwnerActionCommand,
   proposalStatus,
   proposalStatuses,
   proposalUpdateCommand,
+  publicProposalTokenParam,
 } from "./proposal";
 export { type BoundedTextOptions, optionalText, requiredText } from "./text";

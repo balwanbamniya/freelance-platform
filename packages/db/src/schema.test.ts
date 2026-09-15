@@ -217,6 +217,8 @@ describe("baseline identity migration", () => {
         "INQUIRY",
         "QUALIFIED",
         "DISCOVERY",
+        "PROPOSAL_SENT",
+        "DECLINED",
         "DISQUALIFIED",
         "LOST",
       ]);

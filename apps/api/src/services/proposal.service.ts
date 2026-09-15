@@ -1,5 +1,6 @@
 import type { ProposalCreateCommand, ProposalUpdateCommand } from "@clientflow/validators";
 import { Conflict, InternalError, NotFound, ValidationError } from "../lib/errors";
+import { serializeActivityMetadata } from "./inquiry.service";
 
 type ProposalRow = {
   accepted_at: number | null;
@@ -13,6 +14,7 @@ type ProposalRow = {
   deliverables_json: string;
   id: string;
   inquiry_id: string;
+  public_token_hash: string | null;
   revision_number: number;
   revision_of_id: string | null;
   revision_terms: string;
@@ -25,6 +27,7 @@ type ProposalRow = {
   title: string;
   updated_at: number;
   valid_until: number;
+  workspace_id: string;
 };
 
 type ProposalMilestoneRow = {
@@ -39,7 +42,7 @@ const selectColumns = `proposals.id, proposals.workspace_id, proposals.inquiry_i
  proposals.revision_number, proposals.status, proposals.title, proposals.scope, proposals.deliverables_json,
  proposals.assumptions_json, proposals.timeline, proposals.amount_minor, proposals.currency,
  proposals.revision_terms, proposals.support_terms, proposals.valid_until, proposals.sent_at,
- proposals.accepted_at, proposals.revoked_at, proposals.converted_project_id, proposals.created_at,
+ proposals.public_token_hash, proposals.accepted_at, proposals.revoked_at, proposals.converted_project_id, proposals.created_at,
  proposals.updated_at, inquiries.contact_name, inquiries.contact_email`;
 
 function parseStringArray(value: string) {
@@ -337,4 +340,367 @@ export async function updateProposal(
     proposalId: input.proposalId,
     workspaceId: input.workspaceId,
   });
+}
+
+export function generateProposalToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+export async function hashProposalToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+type Delivery = {
+  proposal: Awaited<ReturnType<typeof getProposal>>;
+  recipient: string;
+  token: string;
+};
+
+function proposalUnavailable(): never {
+  throw new NotFound({ code: "PROPOSAL_UNAVAILABLE", message: "This proposal is unavailable." });
+}
+
+async function deliverableProposal(database: D1Database, workspaceId: string, proposalId: string) {
+  const row = await loadProposal(database, workspaceId, proposalId);
+  return row;
+}
+
+export async function sendProposal(input: {
+  actorUserId: string;
+  database: D1Database;
+  now?: number;
+  proposalId: string;
+  workspaceId: string;
+}): Promise<Delivery> {
+  const now = input.now ?? Date.now();
+  const current = await deliverableProposal(input.database, input.workspaceId, input.proposalId);
+  if (current.status !== "DRAFT" || current.valid_until <= now) {
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "Only valid drafts can be sent.",
+    });
+  }
+  const token = generateProposalToken();
+  const hash = await hashProposalToken(token);
+  const statements: D1PreparedStatement[] = [
+    input.database
+      .prepare(
+        `UPDATE proposals SET status='SENT', public_token_hash=?, sent_at=?, updated_at=?
+       WHERE id=? AND workspace_id=? AND status='DRAFT' AND valid_until > ?`,
+      )
+      .bind(hash, now, now, input.proposalId, input.workspaceId, now),
+    input.database
+      .prepare(
+        `UPDATE inquiries SET status='PROPOSAL_SENT', updated_at=? WHERE id=? AND workspace_id=?
+       AND status IN ('QUALIFIED','DISCOVERY','PROPOSAL_SENT')`,
+      )
+      .bind(now, current.inquiry_id, input.workspaceId),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_user_id,actor_type,event_type,metadata_json,created_at)
+       SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROPOSAL_SENT', '{}', ?
+       WHERE EXISTS (SELECT 1 FROM proposals WHERE id=? AND workspace_id=? AND status='SENT')`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        current.inquiry_id,
+        input.actorUserId,
+        now,
+        input.proposalId,
+        input.workspaceId,
+      ),
+  ];
+  if (current.revision_of_id) {
+    statements.push(
+      input.database
+        .prepare(
+          `UPDATE proposals SET status='REVOKED', revoked_at=?, updated_at=?
+         WHERE id=? AND workspace_id=? AND status IN ('SENT','CHANGES_REQUESTED')`,
+        )
+        .bind(now, now, current.revision_of_id, input.workspaceId),
+    );
+  }
+  const result = await input.database.batch(statements);
+  if (
+    result[0]?.meta.changes !== 1 ||
+    result[1]?.meta.changes !== 1 ||
+    result[2]?.meta.changes !== 1
+  ) {
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "The proposal changed before it could be sent.",
+    });
+  }
+  return {
+    proposal: await getProposal({
+      database: input.database,
+      proposalId: input.proposalId,
+      workspaceId: input.workspaceId,
+    }),
+    recipient: current.contact_email,
+    token,
+  };
+}
+
+export async function resendProposal(input: {
+  actorUserId: string;
+  database: D1Database;
+  now?: number;
+  proposalId: string;
+  workspaceId: string;
+}): Promise<Delivery> {
+  const now = input.now ?? Date.now();
+  const current = await deliverableProposal(input.database, input.workspaceId, input.proposalId);
+  if (current.status !== "SENT" || current.valid_until <= now) {
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "Only active sent proposals can be resent.",
+    });
+  }
+  const token = generateProposalToken();
+  const hash = await hashProposalToken(token);
+  const result = await input.database.batch([
+    input.database
+      .prepare(
+        `UPDATE proposals SET public_token_hash=?, sent_at=?, updated_at=? WHERE id=? AND workspace_id=? AND status='SENT' AND valid_until > ?`,
+      )
+      .bind(hash, now, now, input.proposalId, input.workspaceId, now),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_user_id,actor_type,event_type,metadata_json,created_at) VALUES (?, ?, ?, ?, 'AUTHENTICATED', 'PROPOSAL_SENT', ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        current.inquiry_id,
+        input.actorUserId,
+        serializeActivityMetadata({ resend: true }),
+        now,
+      ),
+  ]);
+  if (result.some((entry) => entry.meta.changes !== 1))
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "The proposal changed before it could be resent.",
+    });
+  return {
+    proposal: await getProposal({
+      database: input.database,
+      proposalId: input.proposalId,
+      workspaceId: input.workspaceId,
+    }),
+    recipient: current.contact_email,
+    token,
+  };
+}
+
+export async function revokeProposal(input: {
+  database: D1Database;
+  now?: number;
+  proposalId: string;
+  workspaceId: string;
+}) {
+  const now = input.now ?? Date.now();
+  const result = await input.database
+    .prepare(
+      `UPDATE proposals SET status='REVOKED', revoked_at=?, updated_at=? WHERE id=? AND workspace_id=? AND status IN ('SENT','CHANGES_REQUESTED')`,
+    )
+    .bind(now, now, input.proposalId, input.workspaceId)
+    .run();
+  if (result.meta.changes !== 1)
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "Only active proposals can be revoked.",
+    });
+  return getProposal({
+    database: input.database,
+    proposalId: input.proposalId,
+    workspaceId: input.workspaceId,
+  });
+}
+
+export async function reissueProposal(input: {
+  database: D1Database;
+  now?: number;
+  proposalId: string;
+  workspaceId: string;
+}) {
+  const current = await deliverableProposal(input.database, input.workspaceId, input.proposalId);
+  if (!["SENT", "CHANGES_REQUESTED"].includes(current.status))
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "Only sent or changed proposals can be reissued.",
+    });
+  const now = input.now ?? Date.now();
+  const id = crypto.randomUUID();
+  const milestones = await milestonesFor(input.database, input.proposalId);
+  const revision = await input.database
+    .prepare(
+      `SELECT COALESCE(MAX(revision_number),0)+1 AS value FROM proposals WHERE workspace_id=? AND inquiry_id=?`,
+    )
+    .bind(input.workspaceId, current.inquiry_id)
+    .first<{ value: number }>();
+  const result = await input.database.batch([
+    input.database
+      .prepare(
+        `INSERT INTO proposals (id,workspace_id,inquiry_id,revision_of_id,revision_number,status,title,scope,deliverables_json,assumptions_json,timeline,amount_minor,currency,revision_terms,support_terms,valid_until,created_at,updated_at) VALUES (?,?,?,?,?,'DRAFT',?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        id,
+        input.workspaceId,
+        current.inquiry_id,
+        input.proposalId,
+        revision?.value ?? current.revision_number + 1,
+        current.title,
+        current.scope,
+        current.deliverables_json,
+        current.assumptions_json,
+        current.timeline,
+        current.amount_minor,
+        current.currency,
+        current.revision_terms,
+        current.support_terms,
+        current.valid_until,
+        now,
+        now,
+      ),
+    ...milestones.map((milestone) =>
+      input.database
+        .prepare(
+          `INSERT INTO proposal_milestones (id,proposal_id,title,description,position,due_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          id,
+          milestone.title,
+          milestone.description,
+          milestone.position,
+          milestone.due_date,
+          now,
+          now,
+        ),
+    ),
+  ]);
+  if (result.some((entry) => entry.meta.changes !== 1)) throw new InternalError();
+  return getProposal({ database: input.database, proposalId: id, workspaceId: input.workspaceId });
+}
+
+type PublicRow = ProposalRow;
+async function publicProposal(database: D1Database, token: string) {
+  const hash = await hashProposalToken(token);
+  const row = await database
+    .prepare(
+      `SELECT ${selectColumns} FROM proposals INNER JOIN inquiries ON inquiries.id=proposals.inquiry_id AND inquiries.workspace_id=proposals.workspace_id WHERE proposals.public_token_hash=? LIMIT 1`,
+    )
+    .bind(hash)
+    .first<PublicRow>();
+  return { hash, row };
+}
+
+function publicDetail(row: PublicRow, milestones: ProposalMilestoneRow[]) {
+  return {
+    state: "ACTIVE" as const,
+    title: row.title,
+    scope: row.scope,
+    deliverables: parseStringArray(row.deliverables_json),
+    assumptions: parseStringArray(row.assumptions_json),
+    timeline: row.timeline,
+    amountMinor: row.amount_minor,
+    currency: row.currency,
+    revisionTerms: row.revision_terms,
+    supportTerms: row.support_terms,
+    validUntil: row.valid_until,
+    milestones: milestones.map(({ title, description, position, due_date }) => ({
+      title,
+      description,
+      position,
+      dueDate: due_date,
+    })),
+  };
+}
+
+export async function getPublicProposal(input: {
+  database: D1Database;
+  now?: number;
+  token: string;
+}) {
+  const { row } = await publicProposal(input.database, input.token);
+  if (!row || row.status === "DRAFT" || row.status === "REVOKED")
+    return { state: "UNAVAILABLE" as const };
+  if (row.valid_until <= (input.now ?? Date.now())) return { state: "EXPIRED" as const };
+  if (row.status === "CHANGES_REQUESTED") return { state: "CHANGES_REQUESTED" as const };
+  if (row.status === "DECLINED") return { state: "DECLINED" as const };
+  if (row.status !== "SENT") return { state: "UNAVAILABLE" as const };
+  return publicDetail(row, await milestonesFor(input.database, row.id));
+}
+
+export async function requestPublicProposalChanges(input: {
+  database: D1Database;
+  note: string;
+  now?: number;
+  token: string;
+}) {
+  const now = input.now ?? Date.now();
+  const { hash, row } = await publicProposal(input.database, input.token);
+  if (!row || row.status !== "SENT" || row.valid_until <= now) proposalUnavailable();
+  const result = await input.database.batch([
+    input.database
+      .prepare(
+        `UPDATE proposals SET status='CHANGES_REQUESTED',updated_at=? WHERE public_token_hash=? AND status='SENT' AND valid_until > ?`,
+      )
+      .bind(now, hash, now),
+    input.database
+      .prepare(
+        `UPDATE inquiries SET status='DISCOVERY',updated_at=? WHERE id=? AND workspace_id=? AND status='PROPOSAL_SENT'`,
+      )
+      .bind(now, row.inquiry_id, row.workspace_id),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_type,event_type,metadata_json,created_at) VALUES (?, ?, ?, 'PUBLIC', 'PROPOSAL_CHANGES_REQUESTED', ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        row.workspace_id,
+        row.inquiry_id,
+        serializeActivityMetadata({ note: input.note }),
+        now,
+      ),
+  ]);
+  if (result.some((entry) => entry.meta.changes !== 1)) proposalUnavailable();
+  return { state: "CHANGES_REQUESTED" as const };
+}
+
+export async function declinePublicProposal(input: {
+  database: D1Database;
+  now?: number;
+  token: string;
+}) {
+  const now = input.now ?? Date.now();
+  const { hash, row } = await publicProposal(input.database, input.token);
+  if (!row || row.status !== "SENT" || row.valid_until <= now) proposalUnavailable();
+  const result = await input.database.batch([
+    input.database
+      .prepare(
+        `UPDATE proposals SET status='DECLINED',updated_at=? WHERE public_token_hash=? AND status='SENT' AND valid_until > ?`,
+      )
+      .bind(now, hash, now),
+    input.database
+      .prepare(
+        `UPDATE inquiries SET status='DECLINED',updated_at=? WHERE id=? AND workspace_id=? AND status='PROPOSAL_SENT'`,
+      )
+      .bind(now, row.inquiry_id, row.workspace_id),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_type,event_type,metadata_json,created_at) VALUES (?, ?, ?, 'PUBLIC', 'PROPOSAL_DECLINED', '{}', ?)`,
+      )
+      .bind(crypto.randomUUID(), row.workspace_id, row.inquiry_id, now),
+  ]);
+  if (result.some((entry) => entry.meta.changes !== 1)) proposalUnavailable();
+  return { state: "DECLINED" as const };
 }

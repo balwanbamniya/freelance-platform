@@ -80,6 +80,19 @@ export const proposalUpdateCommand = z
 export type ProposalUpdateCommand = z.output<typeof proposalUpdateCommand>;
 
 export const proposalIdParam = z.object({ proposalId: entityId }).strict();
+export const proposalOwnerActionCommand = z.object({ workspaceId: entityId }).strict();
+export const publicProposalTokenParam = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+  .strict();
+export const proposalChangeRequestCommand = z
+  .object({ note: proposalText(4000), turnstileToken: z.string().trim().min(1).max(4096) })
+  .strict();
+export const proposalDeclineCommand = z
+  .object({ turnstileToken: z.string().trim().min(1).max(4096) })
+  .strict();
+export type ProposalOwnerActionCommand = z.output<typeof proposalOwnerActionCommand>;
+export type ProposalChangeRequestCommand = z.output<typeof proposalChangeRequestCommand>;
+export type ProposalDeclineCommand = z.output<typeof proposalDeclineCommand>;
 export const proposalListQuery = workspaceIdQuery.extend({
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
