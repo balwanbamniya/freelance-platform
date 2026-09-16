@@ -487,7 +487,7 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 **Acceptance:** Acceptance creates exactly one project and the intended memberships/milestones/events, or no partial conversion; retries recover the same result and post-commit email failures do not duplicate data.
 
-**Evidence / blockers:** Completed locally 2026-09-16. Migration `0010_p3_acceptance_conversion.sql` adds durable conversion and onboarding-delivery state, a workspace-scoped primary-email uniqueness rule, and `CLIENT_CREATED`. The public acceptance route is Turnstile/rate-limit protected and returns an idempotent minimal onboarding result. Worker/D1 coverage verifies exactly-one conversion under concurrent attempts, lost-response retry, revoked/expired/unavailable tokens, same-workspace reuse, cross-workspace isolation, email failure after commit, and full rollback on an injected write failure. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `git diff --check`; no staging or production deployment was performed. P3-04 retains the staging/browser flagship journey and release gate.
+**Evidence / blockers:** Completed locally 2026-09-16 and released with P3-04 in PR #5 / merge `5f8b059`. Migration `0010_p3_acceptance_conversion.sql` adds durable conversion and onboarding-delivery state, a workspace-scoped primary-email uniqueness rule, and `CLIENT_CREATED`. The public acceptance route is Turnstile/rate-limit protected and returns an idempotent minimal onboarding result. Worker/D1 coverage verifies exactly-one conversion under concurrent attempts, lost-response retry, revoked/expired/unavailable tokens, same-workspace reuse, cross-workspace isolation, email failure after commit, and full rollback on an injected write failure. `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `git diff --check`, staging browser acceptance and the production migration/deployment gate passed; P3-04 records the live release evidence.
 
 <a id="p3-04"></a>
 
@@ -495,21 +495,21 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-04) · **Depends on:** P3-03, P2-04, P2-05.
 
-- [ ] Cover inquiry, owner qualification, proposal creation/sending, public review, acceptance, client authentication, milestone revision/resubmission/approval and expected activity in one E2E journey.
+- [x] Cover inquiry, owner qualification, proposal creation/sending, public review, acceptance, client authentication, milestone revision/resubmission/approval and expected activity in one E2E journey.
 
-- [ ] Add negative E2E/integration assertions for project isolation after conversion and email failure after successful acceptance followed by retry.
+- [x] Add negative E2E/integration assertions for project isolation after conversion and email failure after successful acceptance followed by retry.
 
-- [ ] Run CI, concurrency/rollback tests and staging smoke checks; document new migrations/contracts and release proposal functionality with safe production token/log configuration.
+- [x] Run CI, concurrency/rollback tests and staging smoke checks; document new migrations/contracts and release proposal functionality with safe production token/log configuration.
 
 **Acceptance:** The flagship E2E journey and negative cases pass in staging; proposal release evidence includes atomicity, membership isolation and post-commit email failure handling.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Released 2026-09-16 in PR #5 / merge `5f8b059`. The serialized local Playwright suite passes all 10 journeys, including the complete inquiry-to-qualification-to-proposal-to-conversion-to-authentication-to-revision/approval path, and the Worker/D1 suite passes all 57 tests covering concurrent acceptance, lost-response retry, rollback injection, same-workspace reuse, cross-workspace isolation and post-commit notification failure/retry without duplicate conversion. Migration `0011_p3_e2e_email_capture.sql` and explicit `capture` mode restrict raw-link capture to staging and synthetic `example.test` recipients; production remains `resend` and has no capture failure fixture. The live staging browser completed proposal creation/send, Turnstile public review and acceptance, client magic-link authentication, revision request, resubmission, approval and activity verification; a foreign project remained concealed, and guarded cleanup confirmed zero synthetic projects, users, inquiries and outbox rows. Pull-request CI run `35069438866` passed, then deployed-staging run `35069745644` passed 5/5 smoke checks. Production recovery state was recorded outside the repository, migrations `0008`-`0011` applied with none pending, and API/start/client versions `122cf37b-675f-417a-bc1c-f5ae33200f1d`, `e2d9d817-3f3e-4829-9ecc-bb5778a056ed`, and `419dc4ea-b580-4206-bca0-1a1e633357d9` were deployed from the merged commit. Production health, exact-origin CORS, unknown-origin denial, both SPA deep-link fallbacks, inquiry UI, client login UI, secure-cookie configuration, Resend mode and absence of capture configuration were verified. `docs/PHASE3-OPERATIONS.md` records capture restrictions, migration/deploy order, retry diagnostics, safe logging, cleanup and recovery/forward-fix procedure.
 
 ### Phase 3 completion gate
 
-- [ ] The full flagship journey passes from inquiry through proposal acceptance, login, revision and approval. Concurrent acceptance creates exactly one conversion, and email failure after commit cannot duplicate records.
+- [x] The full flagship journey passes from inquiry through proposal acceptance, login, revision and approval. Concurrent acceptance creates exactly one conversion, and email failure after commit cannot duplicate records.
 
-**Gate evidence:** Not yet recorded.
+**Gate evidence:** Closed 2026-09-16. PR #5 CI and the post-merge staging workflow passed; the guarded staging browser journey and negative isolation check passed and all synthetic data/captured links were removed. Production was migrated and deployed from merge `5f8b059`, with all migrations applied and the three released Worker versions recorded above. Atomicity and delivery-failure recovery remain enforced by the 57-test Worker/D1 contract suite, while production keeps only hashed proposal capabilities and Resend delivery.
 
 <a id="phase-4"></a>
 
