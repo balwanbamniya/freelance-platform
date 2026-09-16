@@ -445,17 +445,29 @@ scope and unchecked.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-02) · **Depends on:** P3-01, P1-01.
 
-- [ ] Implement sending through the existing email service, PROPOSAL_SENT activity and controlled lead updates; generate opaque tokens, store safe hashes and support expiry/revocation.
+- [x] Implement sending through the existing email service, PROPOSAL_SENT activity and controlled lead updates; generate opaque tokens, store safe hashes and support expiry/revocation.
 
-- [ ] Build /proposal/:token plus acceptance and request-change screens in apps/start; implement scoped public GET and action APIs, including decline behavior described in the design.
+- [x] Build /proposal/:token plus acceptance and request-change screens in apps/start; implement scoped public GET and action APIs, including decline behavior described in the design.
 
-- [ ] Protect public writes with validation, bot verification and rate limits; prevent proposal token exposure in logs, telemetry, referrers and shared caches.
+- [x] Protect public writes with validation, bot verification and rate limits; prevent proposal token exposure in logs, telemetry, referrers and shared caches.
 
-- [ ] Implement changes-requested/declined/expired/unavailable UI and lifecycle handling; test guessed, revoked, expired and wrong tokens plus resending/reissuing behavior.
+- [x] Implement changes-requested/declined/expired/unavailable UI and lifecycle handling; test guessed, revoked, expired and wrong tokens plus resending/reissuing behavior.
 
 **Acceptance:** A sent proposal is reachable only through its valid capability; permitted responses update its lifecycle and history without granting authenticated project access.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally on 2026-09-15 from commit `89e6417` plus the
+verification fixes that followed. The browser journey at `127.0.0.1` rendered the token-scoped
+proposal and separately verified guessed/revoked concealment plus changes-requested, declined and
+expired states. Worker coverage now proves opaque-token hashing, controlled lead/activity writes,
+expiry/revocation, resend token rotation, reissue revision copying, action-scoped Turnstile,
+IP/token rate limits and private no-store/no-referrer responses; React coverage proves every public
+state and independent `proposal_request_changes` / `proposal_decline` verification tokens. The
+localhost browser's external Turnstile iframe did not complete, so the protected write was verified
+at the Worker and React integration boundaries rather than claimed as a live challenge pass. The
+P3-03 atomic acceptance/conversion mutation remains intentionally separate; P3-02 exposes its
+acceptance section without granting client access. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`
+(including 51 Worker tests and 9 Playwright journeys), `pnpm build`, and
+`pnpm --filter @clientflow/db db:check`; local D1 migration `0009` applied successfully.
 
 <a id="p3-03"></a>
 

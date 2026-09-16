@@ -648,7 +648,7 @@ export async function requestPublicProposalChanges(input: {
 }) {
   const now = input.now ?? Date.now();
   const { hash, row } = await publicProposal(input.database, input.token);
-  if (!row || row.status !== "SENT" || row.valid_until <= now) proposalUnavailable();
+  if (row?.status !== "SENT" || row.valid_until <= now) proposalUnavailable();
   const result = await input.database.batch([
     input.database
       .prepare(
@@ -683,7 +683,7 @@ export async function declinePublicProposal(input: {
 }) {
   const now = input.now ?? Date.now();
   const { hash, row } = await publicProposal(input.database, input.token);
-  if (!row || row.status !== "SENT" || row.valid_until <= now) proposalUnavailable();
+  if (row?.status !== "SENT" || row.valid_until <= now) proposalUnavailable();
   const result = await input.database.batch([
     input.database
       .prepare(

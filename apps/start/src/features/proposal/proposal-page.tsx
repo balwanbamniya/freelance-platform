@@ -20,15 +20,19 @@ export function ProposalPage() {
     enabled: Boolean(token),
   });
   const [note, setNote] = useState("");
-  const [turnstileToken, setTurnstileToken] = useState<string>();
-  const [reset, setReset] = useState(0);
+  const [changesTurnstileToken, setChangesTurnstileToken] = useState<string>();
+  const [declineTurnstileToken, setDeclineTurnstileToken] = useState<string>();
+  const [changesReset, setChangesReset] = useState(0);
+  const [declineReset, setDeclineReset] = useState(0);
   const changes = useMutation({
-    mutationFn: () => requestChanges(token, note, turnstileToken ?? ""),
+    mutationFn: () => requestChanges(token, note, changesTurnstileToken ?? ""),
     onSuccess: () => proposal.refetch(),
+    onSettled: () => setChangesReset((value) => value + 1),
   });
   const decline = useMutation({
-    mutationFn: () => declineProposal(token, turnstileToken ?? ""),
+    mutationFn: () => declineProposal(token, declineTurnstileToken ?? ""),
     onSuccess: () => proposal.refetch(),
+    onSettled: () => setDeclineReset((value) => value + 1),
   });
   if (proposal.isPending) return <p role="status">Loading proposal…</p>;
   if (proposal.isError || proposal.data.state === "UNAVAILABLE")
@@ -53,7 +57,7 @@ export function ProposalPage() {
     );
   }
   const active = proposal.data;
-  const valid = Boolean(turnstileToken && note.trim());
+  const valid = Boolean(changesTurnstileToken && note.trim());
   return (
     <section className="admin-stack">
       <h1>{active.title}</h1>
@@ -97,18 +101,20 @@ export function ProposalPage() {
       />
       <TurnstileWidget
         action="proposal_request_changes"
-        onToken={setTurnstileToken}
-        resetSignal={reset}
+        onToken={setChangesTurnstileToken}
+        resetSignal={changesReset}
       />
       <Button disabled={!valid || changes.isPending} onClick={() => changes.mutate()}>
         {changes.isPending ? "Sending…" : "Request changes"}
       </Button>
+      <TurnstileWidget
+        action="proposal_decline"
+        onToken={setDeclineTurnstileToken}
+        resetSignal={declineReset}
+      />
       <Button
-        disabled={!turnstileToken || decline.isPending}
-        onClick={() => {
-          decline.mutate();
-          setReset((value) => value + 1);
-        }}
+        disabled={!declineTurnstileToken || decline.isPending}
+        onClick={() => decline.mutate()}
         variant="outline"
       >
         Decline proposal
