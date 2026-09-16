@@ -50,7 +50,9 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
   ) => {
     const url = new URL(`/proposal/${result.token}`, context.env.START_APP_ORIGIN).toString();
     try {
-      const service = dependencies.emailService ?? createConfiguredEmailService(context.env);
+      const service =
+        dependencies.emailService ??
+        createConfiguredEmailService(context.env, databaseBinding(context.env));
       if (!service.sendProposalReady) throw new Error("EMAIL_DELIVERY_FAILED");
       await service.sendProposalReady({
         idempotencyKey: `proposal/${result.proposal.id}/${result.proposal.sentAt ?? Date.now()}`,

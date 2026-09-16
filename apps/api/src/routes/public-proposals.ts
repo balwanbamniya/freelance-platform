@@ -60,6 +60,7 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
     if (!ipAllowed || !tokenAllowed) throw new RateLimited();
   }
   async function verify(context: Context<AppEnv>, token: string, expectedAction: string) {
+    if (context.env.TURNSTILE_TEST_BYPASS === "true" && !dependencies.turnstileVerification) return;
     await turnstile({
       expectedAction,
       expectedHostnames: context.env.TURNSTILE_HOSTNAMES,
@@ -92,15 +93,17 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
         const token = context.req.valid("param").token;
         await permit(context, token);
         await verify(context, input.turnstileToken, "proposal_accept");
+        const database = databaseBinding(context.env);
         const result = await acceptPublicProposal({
-          database: databaseBinding(context.env),
+          database,
           now: now(),
           token,
         });
         const onboarding = await deliverProposalAcceptanceOnboarding({
           clientOrigin: context.env.CLIENT_APP_ORIGIN,
-          database: databaseBinding(context.env),
-          emailService: dependencies.emailService ?? createConfiguredEmailService(context.env),
+          database,
+          emailService:
+            dependencies.emailService ?? createConfiguredEmailService(context.env, database),
           now: now(),
           proposalId: result.proposalId,
           secret: context.env.AUTH_TOKEN_SECRET,

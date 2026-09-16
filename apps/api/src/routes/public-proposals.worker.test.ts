@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app";
+import { createConfiguredEmailService } from "../services/email.service";
 import {
   acceptPublicProposal,
   deliverProposalAcceptanceOnboarding,
@@ -23,6 +24,8 @@ const ids = {
 
 async function reset() {
   await database.batch([
+    database.prepare("DELETE FROM e2e_email_outbox"),
+    database.prepare("DELETE FROM e2e_email_failures"),
     database.prepare("DELETE FROM proposal_acceptance_notifications"),
     database.prepare("DELETE FROM proposal_conversions"),
     database.prepare("DELETE FROM proposal_milestones"),
@@ -355,6 +358,48 @@ describe("P3-03 atomic proposal conversion", () => {
     ).resolves.toEqual({ state: "PENDING_RETRY" });
     expect(
       await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+  });
+
+  it("captures only synthetic staging email and retries the configured one-shot failure", async () => {
+    await database
+      .prepare("UPDATE inquiries SET contact_email=? WHERE id=?")
+      .bind("phase3-failure@example.test", ids.inquiry)
+      .run();
+    const converted = await acceptPublicProposal({
+      database,
+      now: now + 1,
+      token: await sentToken(),
+    });
+    const emailService = createConfiguredEmailService(env, database);
+    await expect(
+      deliverProposalAcceptanceOnboarding({
+        clientOrigin: "http://127.0.0.1:5174",
+        database,
+        emailService,
+        now: now + 2,
+        proposalId: converted.proposalId,
+        secret: "synthetic-auth-secret-at-least-32-characters",
+      }),
+    ).resolves.toEqual({ state: "PENDING_RETRY" });
+    await expect(
+      deliverProposalAcceptanceOnboarding({
+        clientOrigin: "http://127.0.0.1:5174",
+        database,
+        emailService,
+        now: now + 3,
+        proposalId: converted.proposalId,
+        secret: "synthetic-auth-secret-at-least-32-characters",
+      }),
+    ).resolves.toEqual({ state: "SENT" });
+    expect(
+      await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM e2e_email_outbox WHERE recipient_email=?")
+        .bind("phase3-failure@example.test")
+        .first<{ count: number }>(),
     ).toEqual({ count: 1 });
   });
 

@@ -77,16 +77,15 @@ export function seedLocalPhase2() {
   const expiresAt = 4_000_000_000_000;
   executeSql(`PRAGMA foreign_keys = ON;
 DELETE FROM auth_sessions WHERE user_id IN (${sqlString(phase2Ids.owner)}, ${sqlString(phase2Ids.clientUser)});
+DELETE FROM workspaces WHERE id = '00000000-0000-4000-8000-000000000101';
 DELETE FROM workspaces WHERE id = ${sqlString(phase2Ids.workspace)};
 DELETE FROM users WHERE id IN (${sqlString(phase2Ids.owner)}, ${sqlString(phase2Ids.clientUser)});
 INSERT INTO users (id,email,name) VALUES (${sqlString(phase2Ids.owner)},'phase2-owner@example.test','Phase 2 Owner');
 INSERT INTO users (id,email,name) VALUES (${sqlString(phase2Ids.clientUser)},'phase2-client@example.test','Phase 2 Client');
 INSERT INTO workspaces (id,owner_user_id,name,slug) VALUES (${sqlString(phase2Ids.workspace)},${sqlString(phase2Ids.owner)},'Phase 2 E2E','phase2-e2e');
 INSERT INTO workspace_members (workspace_id,user_id,role) VALUES (${sqlString(phase2Ids.workspace)},${sqlString(phase2Ids.owner)},'OWNER');
-INSERT INTO clients (id,workspace_id,name,primary_email) VALUES (${sqlString(phase2Ids.holdingClient)},${sqlString(phase2Ids.workspace)},'Existing Access','phase2-client@example.test');
+INSERT INTO clients (id,workspace_id,name,primary_email) VALUES (${sqlString(phase2Ids.holdingClient)},${sqlString(phase2Ids.workspace)},'Existing Access','phase2-existing@example.test');
 INSERT INTO projects (id,workspace_id,client_id,name,status) VALUES (${sqlString(phase2Ids.holdingProject)},${sqlString(phase2Ids.workspace)},${sqlString(phase2Ids.holdingClient)},'Existing Project','ACTIVE');
-INSERT INTO client_users (client_id,user_id) VALUES (${sqlString(phase2Ids.holdingClient)},${sqlString(phase2Ids.clientUser)});
-INSERT INTO project_members (project_id,client_id,user_id) VALUES (${sqlString(phase2Ids.holdingProject)},${sqlString(phase2Ids.holdingClient)},${sqlString(phase2Ids.clientUser)});
 INSERT INTO clients (id,workspace_id,name,primary_email) VALUES (${sqlString(phase2Ids.foreignClient)},${sqlString(phase2Ids.workspace)},'Unassigned Client','foreign@example.test');
 INSERT INTO projects (id,workspace_id,client_id,name,status) VALUES (${sqlString(phase2Ids.foreignProject)},${sqlString(phase2Ids.workspace)},${sqlString(phase2Ids.foreignClient)},'Unassigned Project','ACTIVE');
 INSERT INTO auth_sessions (id,user_id,token_hash,expires_at) VALUES ('71000000-0000-4000-8000-000000000010',${sqlString(phase2Ids.owner)},${sqlString(tokenHash(phase2Tokens.owner))},${expiresAt});

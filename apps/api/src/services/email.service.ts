@@ -101,9 +101,80 @@ export function createResendEmailService(env: Cloudflare.Env): EmailService {
   };
 }
 
-export function createConfiguredEmailService(env: Cloudflare.Env): EmailService {
+function captureEmail(
+  database: D1Database,
+  input: {
+    deliveryUrl: string;
+    idempotencyKey: string;
+    recipient: string;
+    template: "magic-link" | "proposal-ready";
+  },
+) {
+  if (!input.recipient.endsWith("@example.test")) {
+    throw new Error("EMAIL_CAPTURE_RECIPIENT_FORBIDDEN");
+  }
+  return database
+    .prepare(
+      `INSERT INTO e2e_email_outbox
+       (id,template,recipient_email,delivery_url,idempotency_key,created_at)
+       VALUES (?,?,?,?,?,?)
+       ON CONFLICT(idempotency_key) DO NOTHING`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      input.template,
+      input.recipient,
+      input.deliveryUrl,
+      input.idempotencyKey,
+      Date.now(),
+    )
+    .run();
+}
+
+function createCaptureEmailService(env: Cloudflare.Env, database: D1Database): EmailService {
+  async function maybeFail(recipient: string) {
+    if (!env.EMAIL_CAPTURE_FAIL_RECIPIENT || recipient !== env.EMAIL_CAPTURE_FAIL_RECIPIENT) return;
+    const result = await database
+      .prepare(
+        `INSERT INTO e2e_email_failures (recipient_email,failed_at)
+         VALUES (?,?) ON CONFLICT(recipient_email) DO NOTHING`,
+      )
+      .bind(recipient, Date.now())
+      .run();
+    if (result.meta.changes === 1) throw new Error("EMAIL_DELIVERY_FAILED");
+  }
+  return {
+    async sendMagicLink(message) {
+      await maybeFail(message.recipient);
+      await captureEmail(database, {
+        deliveryUrl: message.loginUrl,
+        idempotencyKey: message.idempotencyKey,
+        recipient: message.recipient,
+        template: "magic-link",
+      });
+    },
+    async sendProposalReady(message) {
+      await maybeFail(message.recipient);
+      await captureEmail(database, {
+        deliveryUrl: message.proposalUrl,
+        idempotencyKey: message.idempotencyKey,
+        recipient: message.recipient,
+        template: "proposal-ready",
+      });
+    },
+  };
+}
+
+export function createConfiguredEmailService(
+  env: Cloudflare.Env | { EMAIL_DELIVERY_MODE: "test" },
+  database?: D1Database,
+): EmailService {
   if (env.EMAIL_DELIVERY_MODE === "test") {
     return createTestEmailService().service;
+  }
+  if (env.EMAIL_DELIVERY_MODE === "capture") {
+    if (!database) throw new Error("EMAIL_CAPTURE_DATABASE_REQUIRED");
+    return createCaptureEmailService(env, database);
   }
   return createResendEmailService(env);
 }

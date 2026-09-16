@@ -90,7 +90,9 @@
         "CLIENT_APP_ORIGIN": "http://127.0.0.1:5174",
         "START_APP_ORIGIN": "http://127.0.0.1:5173",
         "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>",
-        "EMAIL_DELIVERY_MODE": "test",
+        "EMAIL_DELIVERY_MODE": "capture",
+        "EMAIL_CAPTURE_FAIL_RECIPIENT": "phase3-failure@example.test",
+        "TURNSTILE_TEST_BYPASS": "true",
         "TURNSTILE_HOSTNAMES": "127.0.0.1,localhost"
       },
       "ratelimits": [
@@ -151,7 +153,8 @@
         "CLIENT_APP_ORIGIN": "https://clientflow-client-staging.balwanbstudio.workers.dev",
         "START_APP_ORIGIN": "https://clientflow-start-staging.balwanbstudio.workers.dev",
         "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>",
-        "EMAIL_DELIVERY_MODE": "resend",
+        "EMAIL_DELIVERY_MODE": "capture",
+        "EMAIL_CAPTURE_FAIL_RECIPIENT": "phase3-failure@example.test",
         "TURNSTILE_HOSTNAMES": "clientflow-start-staging.balwanbstudio.workers.dev"
       },
       "ratelimits": [
