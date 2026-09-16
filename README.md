@@ -127,7 +127,8 @@ and upload Playwright diagnostics only after a failure.
 The staging job assumes the three Workers already exist. It does not receive Cloudflare credentials
 and cannot deploy. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the reviewed migration, deployment,
 smoke, and recovery order. Follow [migrations/README.md](migrations/README.md) for migration naming
-and forward-fix rules.
+and forward-fix rules. Phase 3 capture and conversion controls are documented in
+[docs/PHASE3-OPERATIONS.md](docs/PHASE3-OPERATIONS.md).
 
 ## Troubleshooting
 

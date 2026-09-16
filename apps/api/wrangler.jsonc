@@ -18,6 +18,7 @@
     "AUTH_COOKIE_SAME_SITE": "Lax",
     "AUTH_COOKIE_SECURE": "true",
     "CLIENT_APP_ORIGIN": "https://client.balwanbamniya.xyz",
+    "START_APP_ORIGIN": "https://start.balwanbamniya.xyz",
     "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>",
     "EMAIL_DELIVERY_MODE": "resend",
     "TURNSTILE_HOSTNAMES": "start.balwanbamniya.xyz"
@@ -55,6 +56,16 @@
       "name": "INQUIRY_IP_RATE_LIMIT",
       "namespace_id": "11005",
       "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "PROPOSAL_ACTION_IP_RATE_LIMIT",
+      "namespace_id": "11006",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "PROPOSAL_ACTION_TOKEN_RATE_LIMIT",
+      "namespace_id": "11007",
+      "simple": { "limit": 10, "period": 60 }
     }
   ],
   "observability": {
@@ -77,8 +88,11 @@
         "AUTH_COOKIE_SAME_SITE": "Lax",
         "AUTH_COOKIE_SECURE": "false",
         "CLIENT_APP_ORIGIN": "http://127.0.0.1:5174",
+        "START_APP_ORIGIN": "http://127.0.0.1:5173",
         "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>",
-        "EMAIL_DELIVERY_MODE": "test",
+        "EMAIL_DELIVERY_MODE": "capture",
+        "EMAIL_CAPTURE_FAIL_RECIPIENT": "phase3-failure@example.test",
+        "TURNSTILE_TEST_BYPASS": "true",
         "TURNSTILE_HOSTNAMES": "127.0.0.1,localhost"
       },
       "ratelimits": [
@@ -106,6 +120,16 @@
           "name": "INQUIRY_IP_RATE_LIMIT",
           "namespace_id": "11105",
           "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "PROPOSAL_ACTION_IP_RATE_LIMIT",
+          "namespace_id": "11106",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "PROPOSAL_ACTION_TOKEN_RATE_LIMIT",
+          "namespace_id": "11107",
+          "simple": { "limit": 10, "period": 60 }
         }
       ],
       "d1_databases": [
@@ -127,8 +151,10 @@
         "AUTH_COOKIE_SAME_SITE": "None",
         "AUTH_COOKIE_SECURE": "true",
         "CLIENT_APP_ORIGIN": "https://clientflow-client-staging.balwanbstudio.workers.dev",
+        "START_APP_ORIGIN": "https://clientflow-start-staging.balwanbstudio.workers.dev",
         "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>",
-        "EMAIL_DELIVERY_MODE": "resend",
+        "EMAIL_DELIVERY_MODE": "capture",
+        "EMAIL_CAPTURE_FAIL_RECIPIENT": "phase3-failure@example.test",
         "TURNSTILE_HOSTNAMES": "clientflow-start-staging.balwanbstudio.workers.dev"
       },
       "ratelimits": [
@@ -155,6 +181,16 @@
         {
           "name": "INQUIRY_IP_RATE_LIMIT",
           "namespace_id": "11205",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "PROPOSAL_ACTION_IP_RATE_LIMIT",
+          "namespace_id": "11206",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "PROPOSAL_ACTION_TOKEN_RATE_LIMIT",
+          "namespace_id": "11207",
           "simple": { "limit": 10, "period": 60 }
         }
       ],

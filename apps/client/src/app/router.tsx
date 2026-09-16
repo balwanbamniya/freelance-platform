@@ -22,6 +22,7 @@ import {
   ProjectMilestonesPage,
   ProjectOverviewPage,
 } from "../features/projects/project-pages";
+import { ProposalDetailPage, ProposalListPage } from "../features/proposals/proposal-pages";
 
 export const router = createBrowserRouter([
   {
@@ -43,6 +44,8 @@ export const router = createBrowserRouter([
       { path: "admin", Component: AdminPage },
       { path: "admin/leads", Component: LeadListPage },
       { path: "admin/leads/:leadId", Component: LeadDetailPage },
+      { path: "admin/proposals", Component: ProposalListPage },
+      { path: "admin/proposals/:proposalId", Component: ProposalDetailPage },
       { path: "admin/clients", Component: OwnerClientsPage },
       { path: "admin/clients/:clientId", Component: OwnerClientDetailPage },
       { path: "admin/projects", Component: OwnerProjectsPage },

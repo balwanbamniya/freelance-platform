@@ -1,6 +1,14 @@
 import { z } from "zod";
 
-export const leadStatuses = ["INQUIRY", "QUALIFIED", "DISCOVERY", "DISQUALIFIED", "LOST"] as const;
+export const leadStatuses = [
+  "INQUIRY",
+  "QUALIFIED",
+  "DISCOVERY",
+  "PROPOSAL_SENT",
+  "DECLINED",
+  "DISQUALIFIED",
+  "LOST",
+] as const;
 export const leadStatus = z.enum(leadStatuses);
 export type LeadStatus = z.output<typeof leadStatus>;
 

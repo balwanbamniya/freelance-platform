@@ -24,6 +24,9 @@ const migrationSql = [
   "0005_project_operations.sql",
   "0006_long_luke_cage.sql",
   "0007_transition-fences.sql",
+  "0008_p3_proposal_authoring.sql",
+  "0009_p3_proposal_delivery.sql",
+  "0010_p3_acceptance_conversion.sql",
 ]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
@@ -113,6 +116,10 @@ describe("baseline identity migration", () => {
         "milestones",
         "project_members",
         "projects",
+        "proposal_acceptance_notifications",
+        "proposal_conversions",
+        "proposal_milestones",
+        "proposals",
         "users",
         "workspace_members",
         "workspaces",
@@ -170,9 +177,8 @@ describe("baseline identity migration", () => {
 
       insertInquiry.run("inquiry-main", "workspace-main", "INQUIRY");
       insertInquiry.run("inquiry-status", "workspace-main", "QUALIFIED");
-      expect(() =>
-        insertInquiry.run("inquiry-proposal", "workspace-main", "PROPOSAL_SENT"),
-      ).toThrow();
+      insertInquiry.run("inquiry-proposal", "workspace-main", "PROPOSAL_SENT");
+      insertInquiry.run("inquiry-client", "workspace-main", "CLIENT_CREATED");
       expect(() =>
         database
           .prepare("UPDATE inquiries SET contact_email = ? WHERE id = ?")
@@ -214,6 +220,9 @@ describe("baseline identity migration", () => {
         "INQUIRY",
         "QUALIFIED",
         "DISCOVERY",
+        "PROPOSAL_SENT",
+        "CLIENT_CREATED",
+        "DECLINED",
         "DISQUALIFIED",
         "LOST",
       ]);
@@ -222,6 +231,92 @@ describe("baseline identity migration", () => {
       expect(activityActorTypes).toEqual(["PUBLIC", "AUTHENTICATED", "SYSTEM"]);
       expect(activityEventTypes).toContain("INQUIRY_CREATED");
       expect(activityEventTypes).toContain("LEAD_DISCOVERY_STARTED");
+    });
+  });
+
+  it("enforces proposal tenant lineage, public lookup uniqueness, project uniqueness, and ordered milestones", () => {
+    withDatabase((database) => {
+      insertUser(database, "user-owner", "owner@example.test");
+      insertWorkspace(database, "workspace-main", "user-owner", "main");
+      insertMembership(database, "workspace-main", "user-owner", "OWNER");
+      database
+        .prepare(
+          `INSERT INTO inquiries
+           (id, workspace_id, contact_name, contact_email, project_type, project_summary,
+            requirements_json, integrations_json, design_readiness, requires_authentication,
+            requires_payments, budget_range, timeline, reference_urls_json, score_points,
+            score_complexity, score_engagement, score_reasons_json, status)
+           VALUES ('inquiry-main', 'workspace-main', 'Ada', 'ada@example.test', 'website',
+            'A sufficiently detailed synthetic project brief.', '[]', '[]', 'ready', 0, 0,
+            '2k-5k', 'flexible', '[]', 1, 'LOW', '2-3 weeks', '[]', 'QUALIFIED')`,
+        )
+        .run();
+      const proposal = database.prepare(
+        `INSERT INTO proposals
+         (id, workspace_id, inquiry_id, title, scope, deliverables_json, assumptions_json, timeline,
+          amount_minor, currency, revision_terms, support_terms, valid_until, public_token_hash)
+         VALUES (?, 'workspace-main', 'inquiry-main', 'Proposal', 'A bounded scope.', '["Build"]',
+          '["Feedback"]', 'Four weeks', 100000, 'INR', 'Two revisions', 'Thirty day support',
+          1800000000000, ?)`,
+      );
+      proposal.run("proposal-main", "token-hash");
+      expect(() => proposal.run("proposal-duplicate-token", "token-hash")).toThrow();
+      database
+        .prepare(
+          `INSERT INTO clients (id, workspace_id, name, primary_email)
+           VALUES ('client-main', 'workspace-main', 'Ada', 'ada@example.test')`,
+        )
+        .run();
+      database
+        .prepare(
+          `INSERT INTO projects (id, workspace_id, client_id, name)
+           VALUES ('project-main', 'workspace-main', 'client-main', 'Converted project')`,
+        )
+        .run();
+      database
+        .prepare(
+          "UPDATE proposals SET converted_project_id='project-main' WHERE id='proposal-main'",
+        )
+        .run();
+      expect(() =>
+        database
+          .prepare(
+            `INSERT INTO proposals
+             (id, workspace_id, inquiry_id, revision_number, title, scope, deliverables_json,
+              assumptions_json, timeline, amount_minor, currency, revision_terms, support_terms,
+              valid_until, converted_project_id)
+             VALUES ('proposal-same-project', 'workspace-main', 'inquiry-main', 2, 'Revision',
+              'A bounded scope.', '["Build"]', '["Feedback"]', 'Four weeks', 100000, 'INR',
+              'Two revisions', 'Thirty day support', 1800000000000, 'project-main')`,
+          )
+          .run(),
+      ).toThrow();
+      database
+        .prepare(
+          `INSERT INTO proposal_milestones (id, proposal_id, title, position)
+           VALUES ('proposal-milestone', 'proposal-main', 'Build', 0)`,
+        )
+        .run();
+      expect(() =>
+        database
+          .prepare(
+            `INSERT INTO proposal_milestones (id, proposal_id, title, position)
+             VALUES ('proposal-milestone-duplicate', 'proposal-main', 'Launch', 0)`,
+          )
+          .run(),
+      ).toThrow();
+      expect(() =>
+        database
+          .prepare(
+            `INSERT INTO proposals
+             (id, workspace_id, inquiry_id, title, scope, deliverables_json, assumptions_json, timeline,
+              amount_minor, currency, revision_terms, support_terms, valid_until)
+             VALUES ('proposal-foreign', 'workspace-main', 'missing', 'Proposal', 'A bounded scope.',
+              '["Build"]', '["Feedback"]', 'Four weeks', 100000, 'INR', 'Two revisions',
+              'Thirty day support', 1800000000000)`,
+          )
+          .run(),
+      ).toThrow();
     });
   });
 

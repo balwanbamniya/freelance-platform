@@ -5,10 +5,11 @@ const usesLocalServers = e2eTarget === "local";
 
 export default defineConfig({
   testDir: "./specs",
-  fullyParallel: true,
+  // Stateful journeys share one isolated D1 database and must not race.
+  fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  ...(process.env.CI ? { workers: 1 } : {}),
+  workers: 1,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],

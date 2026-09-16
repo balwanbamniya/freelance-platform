@@ -12,7 +12,7 @@ describe("Resend email adapter", () => {
 
     await createConfiguredEmailService({
       EMAIL_DELIVERY_MODE: "test",
-    } as Cloudflare.Env).sendMagicLink({
+    }).sendMagicLink({
       idempotencyKey: "local/token-id",
       loginUrl: "http://127.0.0.1:5174/auth/verify#token=synthetic",
       recipient: "client@example.test",

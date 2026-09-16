@@ -41,7 +41,9 @@ export function createAdminClientAccessRoutes(
           ...command,
           clientOrigin: clientOrigin(context.env),
           database: databaseBinding(context.env),
-          emailService: dependencies.emailService ?? createConfiguredEmailService(context.env),
+          emailService:
+            dependencies.emailService ??
+            createConfiguredEmailService(context.env, databaseBinding(context.env)),
           generateId,
           generateToken,
           now: now(),

@@ -48,11 +48,13 @@ export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
         throw new RateLimited();
       }
 
+      const database = databaseBinding(context.env);
       const result = await issueMagicLink({
         clientOrigin: clientOrigin(context.env),
-        database: databaseBinding(context.env),
+        database,
         email: input.email,
-        emailService: dependencies.emailService ?? createConfiguredEmailService(context.env),
+        emailService:
+          dependencies.emailService ?? createConfiguredEmailService(context.env, database),
         generateToken,
         now: now(),
         secret,

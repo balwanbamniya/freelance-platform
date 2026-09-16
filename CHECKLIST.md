@@ -419,17 +419,25 @@ sessions and removed only the recorded synthetic graph while preserving the prod
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-01) · **Depends on:** P1-04, P2-02.
 
-- [ ] Add proposal schema, token-hash lookup indexes, proposal-to-project uniqueness and shared validators for scope, deliverables, assumptions, timeline, amount/currency, revision/support terms and validity.
+- [x] Add proposal schema, token-hash lookup indexes, proposal-to-project uniqueness and shared validators for scope, deliverables, assumptions, timeline, amount/currency, revision/support terms and validity.
 
-- [ ] Build /admin/proposals and /admin/proposals/:proposalId with draft creation/editing, milestone authoring and controlled sending/revision behavior.
+- [x] Build /admin/proposals and /admin/proposals/:proposalId with draft creation/editing, milestone authoring and controlled sending/revision behavior.
 
-- [ ] Validate lead/workspace relationship and proposal lifecycle in services; document how changed proposals are reissued and previous capabilities invalidated.
+- [x] Validate lead/workspace relationship and proposal lifecycle in services; document how changed proposals are reissued and previous capabilities invalidated.
 
-- [ ] Test draft validation, owner-only access, wrong-workspace leads, illegal edits/transitions and preserved accepted proposal content.
+- [x] Test draft validation, owner-only access, wrong-workspace leads, illegal edits/transitions and preserved accepted proposal content.
 
 **Acceptance:** An owner can prepare a valid proposal tied to a qualified lead, with stable terms and proposed milestones suitable for conversion.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally on 2026-09-15. `0008_p3_proposal_authoring.sql` and the
+new Drizzle schema add workspace-scoped proposals/proposed milestones, token-hash/project uniqueness,
+and tenant-consistent foreign keys. Owner-only Worker integration tests cover draft authoring, foreign
+workspace/ineligible leads, malformed/expired terms, and accepted-content immutability; validator,
+schema, and React tests cover canonical terms, database constraints, UI states, milestone authoring,
+and cache refresh. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and
+`pnpm --filter @clientflow/db db:check`; API local smoke applied `0008` in an isolated D1 database.
+P3-02 sending, token issuance, public routes, and deployment acceptance remain intentionally out of
+scope and unchecked.
 
 <a id="p3-02"></a>
 
@@ -437,17 +445,29 @@ sessions and removed only the recorded synthetic graph while preserving the prod
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-02) · **Depends on:** P3-01, P1-01.
 
-- [ ] Implement sending through the existing email service, PROPOSAL_SENT activity and controlled lead updates; generate opaque tokens, store safe hashes and support expiry/revocation.
+- [x] Implement sending through the existing email service, PROPOSAL_SENT activity and controlled lead updates; generate opaque tokens, store safe hashes and support expiry/revocation.
 
-- [ ] Build /proposal/:token plus acceptance and request-change screens in apps/start; implement scoped public GET and action APIs, including decline behavior described in the design.
+- [x] Build /proposal/:token plus acceptance and request-change screens in apps/start; implement scoped public GET and action APIs, including decline behavior described in the design.
 
-- [ ] Protect public writes with validation, bot verification and rate limits; prevent proposal token exposure in logs, telemetry, referrers and shared caches.
+- [x] Protect public writes with validation, bot verification and rate limits; prevent proposal token exposure in logs, telemetry, referrers and shared caches.
 
-- [ ] Implement changes-requested/declined/expired/unavailable UI and lifecycle handling; test guessed, revoked, expired and wrong tokens plus resending/reissuing behavior.
+- [x] Implement changes-requested/declined/expired/unavailable UI and lifecycle handling; test guessed, revoked, expired and wrong tokens plus resending/reissuing behavior.
 
 **Acceptance:** A sent proposal is reachable only through its valid capability; permitted responses update its lifecycle and history without granting authenticated project access.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally on 2026-09-15 from commit `89e6417` plus the
+verification fixes that followed. The browser journey at `127.0.0.1` rendered the token-scoped
+proposal and separately verified guessed/revoked concealment plus changes-requested, declined and
+expired states. Worker coverage now proves opaque-token hashing, controlled lead/activity writes,
+expiry/revocation, resend token rotation, reissue revision copying, action-scoped Turnstile,
+IP/token rate limits and private no-store/no-referrer responses; React coverage proves every public
+state and independent `proposal_request_changes` / `proposal_decline` verification tokens. The
+localhost browser's external Turnstile iframe did not complete, so the protected write was verified
+at the Worker and React integration boundaries rather than claimed as a live challenge pass. The
+P3-03 atomic acceptance/conversion mutation remains intentionally separate; P3-02 exposes its
+acceptance section without granting client access. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`
+(including 51 Worker tests and 9 Playwright journeys), `pnpm build`, and
+`pnpm --filter @clientflow/db db:check`; local D1 migration `0009` applied successfully.
 
 <a id="p3-03"></a>
 
@@ -455,19 +475,19 @@ sessions and removed only the recorded synthetic graph while preserving the prod
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-03) · **Depends on:** P3-02, P2-01, P2-02, P2-03.
 
-- [ ] Implement an acceptance service that validates proposal state/token, records acceptance, creates or reuses the correct workspace-scoped client, establishes invitation/user and project memberships, and creates the project and proposed milestones.
+- [x] Implement an acceptance service that validates proposal state/token, records acceptance, creates or reuses the correct workspace-scoped client, establishes invitation/user and project memberships, and creates the project and proposed milestones.
 
-- [ ] Commit proposal CONVERTED, its project link, lead CLIENT_CREATED and acceptance/client/project activity consistently; create CLIENT_CREATED only when a client is actually created.
+- [x] Commit proposal CONVERTED, its project link, lead CLIENT_CREATED and acceptance/client/project activity consistently; create CLIENT_CREATED only when a client is actually created.
 
-- [ ] Handle existing email/client identity relationships without granting unrelated project access; return a minimal onboarding result and direct the prospect to client authentication.
+- [x] Handle existing email/client identity relationships without granting unrelated project access; return a minimal onboarding result and direct the prospect to client authentication.
 
-- [ ] Send onboarding/acceptance notifications after commit and record safe delivery failure/retry state; never roll back or repeat successful conversion because email failed.
+- [x] Send onboarding/acceptance notifications after commit and record safe delivery failure/retry state; never roll back or repeat successful conversion because email failed.
 
-- [ ] Test double-clicks, concurrent acceptance, retries after lost responses, expired/revoked tokens, invalid states, existing clients, cross-workspace email matches and injected failures at conversion writes.
+- [x] Test double-clicks, concurrent acceptance, retries after lost responses, expired/revoked tokens, invalid states, existing clients, cross-workspace email matches and injected failures at conversion writes.
 
 **Acceptance:** Acceptance creates exactly one project and the intended memberships/milestones/events, or no partial conversion; retries recover the same result and post-commit email failures do not duplicate data.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally 2026-09-16. Migration `0010_p3_acceptance_conversion.sql` adds durable conversion and onboarding-delivery state, a workspace-scoped primary-email uniqueness rule, and `CLIENT_CREATED`. The public acceptance route is Turnstile/rate-limit protected and returns an idempotent minimal onboarding result. Worker/D1 coverage verifies exactly-one conversion under concurrent attempts, lost-response retry, revoked/expired/unavailable tokens, same-workspace reuse, cross-workspace isolation, email failure after commit, and full rollback on an injected write failure. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `git diff --check`; no staging or production deployment was performed. P3-04 retains the staging/browser flagship journey and release gate.
 
 <a id="p3-04"></a>
 

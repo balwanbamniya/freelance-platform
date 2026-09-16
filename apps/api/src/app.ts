@@ -11,15 +11,25 @@ import {
 } from "./routes/admin-client-access";
 import { type AdminLeadRouteDependencies, createAdminLeadRoutes } from "./routes/admin-leads";
 import { createAdminProjectRoutes } from "./routes/admin-projects";
+import {
+  type AdminProposalRouteDependencies,
+  createAdminProposalRoutes,
+} from "./routes/admin-proposals";
 import { type AuthRouteDependencies, createAuthRoutes } from "./routes/auth";
 import { createInquiryRoutes, type InquiryRouteDependencies } from "./routes/inquiries";
 import { createProjectRoutes } from "./routes/projects";
+import {
+  createPublicProposalRoutes,
+  type PublicProposalRouteDependencies,
+} from "./routes/public-proposals";
 import { systemRoutes } from "./routes/system";
 
 export type AppDependencies = AuthRouteDependencies & {
   adminClientAccess?: AdminClientAccessRouteDependencies;
   adminLeads?: AdminLeadRouteDependencies;
+  adminProposals?: AdminProposalRouteDependencies;
   inquiry?: InquiryRouteDependencies;
+  publicProposals?: PublicProposalRouteDependencies;
 };
 
 export function createApp(dependencies: AppDependencies = {}) {
@@ -40,6 +50,8 @@ export function createApp(dependencies: AppDependencies = {}) {
       createAdminClientAccessRoutes(dependencies.adminClientAccess),
     )
     .route("/api/admin/leads", createAdminLeadRoutes(dependencies.adminLeads))
+    .route("/api/admin/proposals", createAdminProposalRoutes(dependencies.adminProposals))
+    .route("/api/public/proposals", createPublicProposalRoutes(dependencies.publicProposals))
     .route("/api/admin", createAdminProjectRoutes())
     .route("/api/projects", createProjectRoutes())
     .route("/api/inquiries", createInquiryRoutes(dependencies.inquiry));

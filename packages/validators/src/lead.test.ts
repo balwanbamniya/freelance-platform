@@ -13,14 +13,14 @@ describe("owner lead validation", () => {
     ).toBe(false);
   });
 
-  it("accepts only the P1 lead lifecycle vocabulary", () => {
+  it("accepts proposal-driven lifecycle vocabulary but rejects arbitrary fields", () => {
     expect(leadStatusCommand.parse({ workspaceId: "workspace-a", status: "DISCOVERY" })).toEqual({
       workspaceId: "workspace-a",
       status: "DISCOVERY",
     });
     expect(
       leadStatusCommand.safeParse({ workspaceId: "workspace-a", status: "PROPOSAL_SENT" }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       leadStatusCommand.safeParse({
         workspaceId: "workspace-a",

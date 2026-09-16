@@ -72,14 +72,15 @@ export function createInquiryRoutes(dependencies: InquiryRouteDependencies = {})
       }
 
       const requestIp = context.req.header("CF-Connecting-IP");
-      await turnstileVerification({
-        expectedAction: "inquiry_submit",
-        expectedHostnames: context.env.TURNSTILE_HOSTNAMES,
-        idempotencyKey: crypto.randomUUID(),
-        ...(requestIp ? { remoteIp: requestIp } : {}),
-        secret: context.env.TURNSTILE_SECRET_KEY,
-        token: input.turnstileToken,
-      });
+      if (context.env.TURNSTILE_TEST_BYPASS !== "true" || dependencies.turnstileVerification)
+        await turnstileVerification({
+          expectedAction: "inquiry_submit",
+          expectedHostnames: context.env.TURNSTILE_HOSTNAMES,
+          idempotencyKey: crypto.randomUUID(),
+          ...(requestIp ? { remoteIp: requestIp } : {}),
+          secret: context.env.TURNSTILE_SECRET_KEY,
+          token: input.turnstileToken,
+        });
 
       await createInquiry({
         brief: input.brief,
