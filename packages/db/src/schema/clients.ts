@@ -21,6 +21,7 @@ export const clients = sqliteTable(
   },
   (table) => [
     uniqueIndex("clients_id_workspace_unique").on(table.id, table.workspaceId),
+    uniqueIndex("clients_workspace_primary_email_unique").on(table.workspaceId, table.primaryEmail),
     index("clients_workspace_created_at_idx").on(table.workspaceId, table.createdAt),
     check(
       "clients_primary_email_normalized_check",

@@ -1,5 +1,7 @@
 import type { ProposalCreateCommand, ProposalUpdateCommand } from "@clientflow/validators";
 import { Conflict, InternalError, NotFound, ValidationError } from "../lib/errors";
+import { issueMagicLink } from "./auth.service";
+import type { EmailService } from "./email.service";
 import { serializeActivityMetadata } from "./inquiry.service";
 
 type ProposalRow = {
@@ -703,4 +705,251 @@ export async function declinePublicProposal(input: {
   ]);
   if (result.some((entry) => entry.meta.changes !== 1)) proposalUnavailable();
   return { state: "DECLINED" as const };
+}
+
+type ConversionRow = {
+  client_created: number;
+  client_id: string;
+  project_id: string;
+  proposal_id: string;
+};
+
+type AcceptanceNotificationRow = { state: "PENDING" | "SENDING" | "SENT" | "FAILED" };
+
+async function conversionFor(database: D1Database, proposalId: string) {
+  return database
+    .prepare(
+      "SELECT proposal_id, client_id, project_id, client_created FROM proposal_conversions WHERE proposal_id = ?",
+    )
+    .bind(proposalId)
+    .first<ConversionRow>();
+}
+
+function conversionResult(row: ConversionRow) {
+  return {
+    clientCreated: row.client_created === 1,
+    projectId: row.project_id,
+    proposalId: row.proposal_id,
+    state: "CONVERTED" as const,
+  };
+}
+
+/**
+ * The conversion row is a durable idempotency claim. Its primary key makes one
+ * contender win; a D1 batch rolls every prior write back if a later write fails.
+ */
+export async function acceptPublicProposal(input: {
+  database: D1Database;
+  now?: number;
+  token: string;
+  beforeCommitStatements?: (database: D1Database) => D1PreparedStatement[];
+}) {
+  const now = input.now ?? Date.now();
+  const { hash, row } = await publicProposal(input.database, input.token);
+  if (!row) proposalUnavailable();
+
+  const existingConversion = await conversionFor(input.database, row.id);
+  if (existingConversion && row.public_token_hash === hash && row.status === "CONVERTED") {
+    return conversionResult(existingConversion);
+  }
+  if (row.status !== "SENT" || row.valid_until <= now || row.public_token_hash !== hash) {
+    proposalUnavailable();
+  }
+
+  const existingClient = await input.database
+    .prepare("SELECT id FROM clients WHERE workspace_id = ? AND primary_email = ? LIMIT 1")
+    .bind(row.workspace_id, row.contact_email)
+    .first<{ id: string }>();
+  const clientId = existingClient?.id ?? crypto.randomUUID();
+  const projectId = crypto.randomUUID();
+  const candidateUserId = crypto.randomUUID();
+  const milestones = await milestonesFor(input.database, row.id);
+  const clientCreated = existingClient ? 0 : 1;
+  const claim = input.database
+    .prepare(
+      `INSERT INTO proposal_conversions (proposal_id, client_id, project_id, client_created, created_at)
+       SELECT ?, ?, ?, ?, ? FROM proposals
+       WHERE id = ? AND workspace_id = ? AND public_token_hash = ? AND status = 'SENT' AND valid_until > ?`,
+    )
+    .bind(row.id, clientId, projectId, clientCreated, now, row.id, row.workspace_id, hash, now);
+  const statements: D1PreparedStatement[] = [
+    claim,
+    input.database
+      .prepare(
+        `INSERT INTO clients (id,workspace_id,name,primary_email,company,status,created_at,updated_at)
+         SELECT ?,?,?,?,?, 'ACTIVE',?,? WHERE ? = 1
+           AND EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id = ?)`,
+      )
+      .bind(
+        clientId,
+        row.workspace_id,
+        row.contact_name,
+        row.contact_email,
+        null,
+        now,
+        now,
+        clientCreated,
+        row.id,
+      ),
+    input.database
+      .prepare(
+        `INSERT INTO users (id,email,name,created_at,updated_at)
+         SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)
+         ON CONFLICT(email) DO NOTHING`,
+      )
+      .bind(candidateUserId, row.contact_email, row.contact_name, now, now, row.id),
+    input.database
+      .prepare(
+        `INSERT INTO client_users (client_id,user_id,role,revoked_at,created_at,updated_at)
+         SELECT conversion.client_id, users.id, 'CLIENT', NULL, ?, ?
+         FROM proposal_conversions conversion INNER JOIN users ON users.email = ?
+         WHERE conversion.proposal_id = ?
+         ON CONFLICT(client_id,user_id) DO UPDATE SET revoked_at=NULL, updated_at=excluded.updated_at`,
+      )
+      .bind(now, now, row.contact_email, row.id),
+    input.database
+      .prepare(
+        `INSERT INTO projects (id,workspace_id,client_id,name,description,status,created_at,updated_at)
+         SELECT ?,?,?,?,?,'DRAFT',?,? FROM proposal_conversions
+         WHERE proposal_id = ?`,
+      )
+      .bind(projectId, row.workspace_id, clientId, row.title, row.scope, now, now, row.id),
+    ...milestones.map((milestone) =>
+      input.database
+        .prepare(
+          `INSERT INTO milestones (id,project_id,title,description,status,position,due_date,created_at,updated_at)
+           SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          projectId,
+          milestone.title,
+          milestone.description,
+          "PLANNED",
+          milestone.position,
+          milestone.due_date,
+          now,
+          now,
+          row.id,
+        ),
+    ),
+    input.database
+      .prepare(
+        `INSERT INTO project_members (project_id,client_id,user_id,role,revoked_at,created_at,updated_at)
+         SELECT ?, conversion.client_id, users.id, 'CLIENT', NULL, ?, ?
+         FROM proposal_conversions conversion INNER JOIN users ON users.email = ?
+         WHERE conversion.proposal_id = ?
+         ON CONFLICT(project_id,user_id) DO UPDATE SET revoked_at=NULL, updated_at=excluded.updated_at`,
+      )
+      .bind(projectId, now, now, row.contact_email, row.id),
+    input.database
+      .prepare(
+        `UPDATE proposals SET status='CONVERTED', accepted_at=?, converted_project_id=?, updated_at=?
+         WHERE id=? AND workspace_id=? AND status='SENT' AND public_token_hash=?
+           AND EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)`,
+      )
+      .bind(now, projectId, now, row.id, row.workspace_id, hash, row.id),
+    input.database
+      .prepare(
+        `UPDATE inquiries SET status='CLIENT_CREATED', updated_at=?
+         WHERE id=? AND workspace_id=? AND status='PROPOSAL_SENT'
+           AND EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)`,
+      )
+      .bind(now, row.inquiry_id, row.workspace_id, row.id),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,project_id,actor_type,event_type,metadata_json,created_at)
+         SELECT ?, ?, ?, ?, 'PUBLIC', 'PROPOSAL_ACCEPTED', '{}', ?
+         WHERE EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)`,
+      )
+      .bind(crypto.randomUUID(), row.workspace_id, row.inquiry_id, projectId, now, row.id),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,project_id,actor_type,event_type,metadata_json,created_at)
+         SELECT ?, ?, ?, ?, 'SYSTEM', 'PROJECT_CREATED', '{}', ?
+         WHERE EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)`,
+      )
+      .bind(crypto.randomUUID(), row.workspace_id, row.inquiry_id, projectId, now, row.id),
+    ...(clientCreated
+      ? [
+          input.database
+            .prepare(
+              `INSERT INTO activity_events (id,workspace_id,inquiry_id,project_id,actor_type,event_type,metadata_json,created_at)
+               SELECT ?, ?, ?, ?, 'SYSTEM', 'CLIENT_CREATED', '{}', ?
+               WHERE EXISTS (SELECT 1 FROM proposal_conversions WHERE proposal_id=?)`,
+            )
+            .bind(crypto.randomUUID(), row.workspace_id, row.inquiry_id, projectId, now, row.id),
+        ]
+      : []),
+    input.database
+      .prepare(
+        `INSERT INTO proposal_acceptance_notifications
+         (proposal_id,recipient_email,state,attempt_count,created_at,updated_at)
+         SELECT ?,?,'PENDING',0,?,? WHERE EXISTS (
+           SELECT 1 FROM proposal_conversions WHERE proposal_id=?
+         )`,
+      )
+      .bind(row.id, row.contact_email, now, now, row.id),
+    ...(input.beforeCommitStatements?.(input.database) ?? []),
+  ];
+  try {
+    const result = await input.database.batch(statements);
+    if (result[0]?.meta.changes !== 1 || result.find((entry) => !entry.success))
+      proposalUnavailable();
+  } catch (error) {
+    // A concurrent contender may have completed after our initial read. Its
+    // committed result is the correct idempotent response for this capability.
+    const recovered = await conversionFor(input.database, row.id);
+    if (recovered) return conversionResult(recovered);
+    throw error;
+  }
+  const converted = await conversionFor(input.database, row.id);
+  if (!converted) throw new InternalError();
+  return conversionResult(converted);
+}
+
+export async function deliverProposalAcceptanceOnboarding(input: {
+  clientOrigin: string;
+  database: D1Database;
+  emailService: EmailService;
+  now: number;
+  proposalId: string;
+  secret: string;
+}) {
+  const notification = await input.database
+    .prepare("SELECT state FROM proposal_acceptance_notifications WHERE proposal_id=?")
+    .bind(input.proposalId)
+    .first<AcceptanceNotificationRow>();
+  if (!notification) throw new NotFound();
+  if (notification.state === "SENT") return { state: "SENT" as const };
+  const claim = await input.database
+    .prepare(
+      `UPDATE proposal_acceptance_notifications SET state='SENDING',attempt_count=attempt_count+1,last_attempt_at=?,updated_at=?
+       WHERE proposal_id=? AND state IN ('PENDING','FAILED')`,
+    )
+    .bind(input.now, input.now, input.proposalId)
+    .run();
+  if (claim.meta.changes !== 1) return { state: "PENDING_RETRY" as const };
+  const recipient = await input.database
+    .prepare("SELECT recipient_email FROM proposal_acceptance_notifications WHERE proposal_id=?")
+    .bind(input.proposalId)
+    .first<{ recipient_email: string }>();
+  if (!recipient) throw new NotFound();
+  const delivered = await issueMagicLink({
+    clientOrigin: input.clientOrigin,
+    database: input.database,
+    email: recipient.recipient_email,
+    emailService: input.emailService,
+    generateToken: generateProposalToken,
+    now: input.now,
+    secret: input.secret,
+  });
+  const state = delivered.deliveryFailed ? "FAILED" : "SENT";
+  await input.database
+    .prepare(
+      "UPDATE proposal_acceptance_notifications SET state=?, sent_at=?, updated_at=? WHERE proposal_id=?",
+    )
+    .bind(state, delivered.deliveryFailed ? null : input.now, input.now, input.proposalId)
+    .run();
+  return { state: delivered.deliveryFailed ? ("PENDING_RETRY" as const) : ("SENT" as const) };
 }

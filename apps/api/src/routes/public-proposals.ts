@@ -1,4 +1,5 @@
 import {
+  proposalAcceptCommand,
   proposalChangeRequestCommand,
   proposalDeclineCommand,
   publicProposalTokenParam,
@@ -9,8 +10,11 @@ import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
 import { databaseBinding } from "../lib/bindings";
 import { PayloadTooLarge, RateLimited, ValidationError } from "../lib/errors";
+import { createConfiguredEmailService, type EmailService } from "../services/email.service";
 import {
+  acceptPublicProposal,
   declinePublicProposal,
+  deliverProposalAcceptanceOnboarding,
   getPublicProposal,
   hashProposalToken,
   requestPublicProposalChanges,
@@ -38,6 +42,7 @@ const publicWriteLimit = bodyLimit({
   },
 });
 export type PublicProposalRouteDependencies = {
+  emailService?: EmailService;
   now?: () => number;
   rateLimit?: ProposalRateLimit;
   turnstileVerification?: TurnstileVerification;
@@ -77,6 +82,33 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
         }),
       );
     })
+    .post(
+      "/:token/accept",
+      publicWriteLimit,
+      validator("param", parse(publicProposalTokenParam)),
+      validator("json", parse(proposalAcceptCommand)),
+      async (context) => {
+        const input = context.req.valid("json");
+        const token = context.req.valid("param").token;
+        await permit(context, token);
+        await verify(context, input.turnstileToken, "proposal_accept");
+        const result = await acceptPublicProposal({
+          database: databaseBinding(context.env),
+          now: now(),
+          token,
+        });
+        const onboarding = await deliverProposalAcceptanceOnboarding({
+          clientOrigin: context.env.CLIENT_APP_ORIGIN,
+          database: databaseBinding(context.env),
+          emailService: dependencies.emailService ?? createConfiguredEmailService(context.env),
+          now: now(),
+          proposalId: result.proposalId,
+          secret: context.env.AUTH_TOKEN_SECRET,
+        });
+        context.header("Cache-Control", "private, no-store");
+        return context.json({ ...result, onboarding });
+      },
+    )
     .post(
       "/:token/request-changes",
       publicWriteLimit,

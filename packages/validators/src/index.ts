@@ -57,6 +57,7 @@ export {
   workspaceIdQuery,
 } from "./project";
 export {
+  type ProposalAcceptCommand,
   type ProposalChangeRequestCommand,
   type ProposalCreateCommand,
   type ProposalDeclineCommand,
@@ -64,6 +65,7 @@ export {
   type ProposalOwnerActionCommand,
   type ProposalStatus,
   type ProposalUpdateCommand,
+  proposalAcceptCommand,
   proposalChangeRequestCommand,
   proposalCreateCommand,
   proposalDeclineCommand,

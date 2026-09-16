@@ -45,3 +45,10 @@ export const declineProposal = (token: string, turnstileToken: string) =>
       json: { turnstileToken },
     }),
   );
+export const acceptProposal = (token: string, turnstileToken: string) =>
+  json<{ state: "CONVERTED"; projectId: string; onboarding: { state: "SENT" | "PENDING_RETRY" } }>(
+    apiClient.api.public.proposals[":token"].accept.$post({
+      param: { token },
+      json: { turnstileToken },
+    }),
+  );

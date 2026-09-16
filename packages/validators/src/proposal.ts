@@ -90,9 +90,13 @@ export const proposalChangeRequestCommand = z
 export const proposalDeclineCommand = z
   .object({ turnstileToken: z.string().trim().min(1).max(4096) })
   .strict();
+export const proposalAcceptCommand = z
+  .object({ turnstileToken: z.string().trim().min(1).max(4096) })
+  .strict();
 export type ProposalOwnerActionCommand = z.output<typeof proposalOwnerActionCommand>;
 export type ProposalChangeRequestCommand = z.output<typeof proposalChangeRequestCommand>;
 export type ProposalDeclineCommand = z.output<typeof proposalDeclineCommand>;
+export type ProposalAcceptCommand = z.output<typeof proposalAcceptCommand>;
 export const proposalListQuery = workspaceIdQuery.extend({
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),

@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { TurnstileWidget } from "../inquiry/turnstile-widget";
-import { declineProposal, getPublicProposal, requestChanges } from "./proposal-api";
+import { acceptProposal, declineProposal, getPublicProposal, requestChanges } from "./proposal-api";
 
 function Money({ amountMinor, currency }: { amountMinor: number; currency: string }) {
   return (
@@ -24,6 +24,8 @@ export function ProposalPage() {
   const [declineTurnstileToken, setDeclineTurnstileToken] = useState<string>();
   const [changesReset, setChangesReset] = useState(0);
   const [declineReset, setDeclineReset] = useState(0);
+  const [acceptTurnstileToken, setAcceptTurnstileToken] = useState<string>();
+  const [acceptReset, setAcceptReset] = useState(0);
   const changes = useMutation({
     mutationFn: () => requestChanges(token, note, changesTurnstileToken ?? ""),
     onSuccess: () => proposal.refetch(),
@@ -33,6 +35,10 @@ export function ProposalPage() {
     mutationFn: () => declineProposal(token, declineTurnstileToken ?? ""),
     onSuccess: () => proposal.refetch(),
     onSettled: () => setDeclineReset((value) => value + 1),
+  });
+  const accept = useMutation({
+    mutationFn: () => acceptProposal(token, acceptTurnstileToken ?? ""),
+    onSettled: () => setAcceptReset((value) => value + 1),
   });
   if (proposal.isPending) return <p role="status">Loading proposal…</p>;
   if (proposal.isError || proposal.data.state === "UNAVAILABLE")
@@ -86,10 +92,24 @@ export function ProposalPage() {
         ))}
       </ol>
       <h2>Acceptance</h2>
-      <p>
-        Online acceptance and project onboarding will be available shortly. No client access is
-        granted from this page.
-      </p>
+      {accept.isSuccess ? (
+        <p role="status">Your proposal is accepted. Check your email to sign in to your project.</p>
+      ) : (
+        <>
+          <p>Accepting creates your project and sends a secure sign-in link.</p>
+          <TurnstileWidget
+            action="proposal_accept"
+            onToken={setAcceptTurnstileToken}
+            resetSignal={acceptReset}
+          />
+          <Button
+            disabled={!acceptTurnstileToken || accept.isPending}
+            onClick={() => accept.mutate()}
+          >
+            {accept.isPending ? "Accepting…" : "Accept proposal"}
+          </Button>
+        </>
+      )}
       <h2>Request changes</h2>
       <label htmlFor="proposal-note">What should change?</label>
       <Textarea
@@ -119,8 +139,8 @@ export function ProposalPage() {
       >
         Decline proposal
       </Button>
-      {changes.error || decline.error ? (
-        <p role="alert">{(changes.error ?? decline.error)?.message}</p>
+      {changes.error || decline.error || accept.error ? (
+        <p role="alert">{(changes.error ?? decline.error ?? accept.error)?.message}</p>
       ) : null}
     </section>
   );

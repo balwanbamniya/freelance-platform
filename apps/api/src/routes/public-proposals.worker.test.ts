@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app";
 import {
+  acceptPublicProposal,
+  deliverProposalAcceptanceOnboarding,
   getPublicProposal,
   hashProposalToken,
   reissueProposal,
@@ -21,9 +23,16 @@ const ids = {
 
 async function reset() {
   await database.batch([
+    database.prepare("DELETE FROM proposal_acceptance_notifications"),
+    database.prepare("DELETE FROM proposal_conversions"),
     database.prepare("DELETE FROM proposal_milestones"),
     database.prepare("DELETE FROM proposals WHERE revision_of_id IS NOT NULL"),
     database.prepare("DELETE FROM proposals"),
+    database.prepare("DELETE FROM project_members"),
+    database.prepare("DELETE FROM client_users"),
+    database.prepare("DELETE FROM milestones"),
+    database.prepare("DELETE FROM projects"),
+    database.prepare("DELETE FROM clients"),
     database.prepare("DELETE FROM activity_events"),
     database.prepare("DELETE FROM inquiries"),
     database.prepare("DELETE FROM workspace_members"),
@@ -200,5 +209,179 @@ describe("P3-02 proposal capabilities", () => {
     ).toEqual({
       status: "DECLINED",
     });
+  });
+});
+
+describe("P3-03 atomic proposal conversion", () => {
+  async function sentToken() {
+    return (
+      await sendProposal({
+        actorUserId: ids.owner,
+        database,
+        now,
+        proposalId: ids.proposal,
+        workspaceId: ids.workspace,
+      })
+    ).token;
+  }
+
+  it("converts once, creates the scoped access graph, and recovers a lost response", async () => {
+    const token = await sentToken();
+    const first = await acceptPublicProposal({ database, now: now + 1, token });
+    const retry = await acceptPublicProposal({ database, now: now + 2, token });
+    expect(retry).toEqual(first);
+    expect(
+      await database
+        .prepare("SELECT status,converted_project_id FROM proposals WHERE id=?")
+        .bind(ids.proposal)
+        .first(),
+    ).toMatchObject({ status: "CONVERTED", converted_project_id: first.projectId });
+    expect(
+      await database.prepare("SELECT status FROM inquiries WHERE id=?").bind(ids.inquiry).first(),
+    ).toEqual({ status: "CLIENT_CREATED" });
+    expect(
+      await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM milestones WHERE project_id=?")
+        .bind(first.projectId)
+        .first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM project_members WHERE project_id=?")
+        .bind(first.projectId)
+        .first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM activity_events WHERE inquiry_id=?")
+        .bind(ids.inquiry)
+        .first<{ count: number }>(),
+    ).toEqual({ count: 4 });
+  });
+
+  it("allows only one concurrent conversion and rolls all writes back on an injected failure", async () => {
+    const token = await sentToken();
+    const attempts = await Promise.allSettled([
+      acceptPublicProposal({ database, now: now + 1, token }),
+      acceptPublicProposal({ database, now: now + 1, token }),
+    ]);
+    expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(2);
+    expect(
+      await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+
+    await reset();
+    const failingToken = await sentToken();
+    await expect(
+      acceptPublicProposal({
+        database,
+        now: now + 1,
+        token: failingToken,
+        beforeCommitStatements: (db) => [
+          db.prepare(
+            "INSERT INTO projects (id,workspace_id,client_id,name,status) VALUES ('bad','missing','missing','bad','DRAFT')",
+          ),
+        ],
+      }),
+    ).rejects.toThrow();
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM proposal_conversions")
+        .first<{ count: number }>(),
+    ).toEqual({ count: 0 });
+    expect(
+      await database.prepare("SELECT status FROM proposals WHERE id=?").bind(ids.proposal).first(),
+    ).toEqual({ status: "SENT" });
+  });
+
+  it("rejects unavailable, revoked, expired, and non-sent acceptance attempts without conversion", async () => {
+    await expect(acceptPublicProposal({ database, now, token: "x".repeat(43) })).rejects.toThrow();
+    const token = await sentToken();
+    await database
+      .prepare("UPDATE proposals SET status='REVOKED' WHERE id=?")
+      .bind(ids.proposal)
+      .run();
+    await expect(acceptPublicProposal({ database, now: now + 1, token })).rejects.toThrow();
+    await database
+      .prepare("UPDATE proposals SET status='SENT' WHERE id=?")
+      .bind(ids.proposal)
+      .run();
+    await expect(
+      acceptPublicProposal({ database, now: now + 86_400_001, token }),
+    ).rejects.toThrow();
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM proposal_conversions")
+        .first<{ count: number }>(),
+    ).toEqual({ count: 0 });
+  });
+
+  it("does not reuse a different workspace's client and preserves conversion when onboarding email fails", async () => {
+    const otherWorkspace = "30000000-0000-4000-8000-000000000099";
+    const otherClient = "30000000-0000-4000-8000-000000000098";
+    await database.batch([
+      database
+        .prepare("INSERT INTO workspaces (id,owner_user_id,name,slug) VALUES (?,?,?,?)")
+        .bind(otherWorkspace, ids.owner, "Other", "other"),
+      database
+        .prepare(
+          "INSERT INTO clients (id,workspace_id,name,primary_email,status) VALUES (?,?,?,?, 'ACTIVE')",
+        )
+        .bind(otherClient, otherWorkspace, "Prospect", "prospect@example.test"),
+    ]);
+    const token = await sentToken();
+    const converted = await acceptPublicProposal({ database, now: now + 1, token });
+    expect(
+      (
+        await database
+          .prepare("SELECT client_id FROM proposal_conversions WHERE proposal_id=?")
+          .bind(ids.proposal)
+          .first<{ client_id: string }>()
+      )?.client_id,
+    ).not.toBe(otherClient);
+    const failed = { sendMagicLink: vi.fn().mockRejectedValue(new Error("synthetic")) };
+    await expect(
+      deliverProposalAcceptanceOnboarding({
+        clientOrigin: "http://127.0.0.1:5174",
+        database,
+        emailService: failed,
+        now: now + 2,
+        proposalId: converted.proposalId,
+        secret: "synthetic-auth-secret-at-least-32-characters",
+      }),
+    ).resolves.toEqual({ state: "PENDING_RETRY" });
+    expect(
+      await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+  });
+
+  it("reuses only the same-workspace client and still grants this project membership", async () => {
+    const client = "30000000-0000-4000-8000-000000000097";
+    await database
+      .prepare(
+        "INSERT INTO clients (id,workspace_id,name,primary_email,status) VALUES (?,?,?,?, 'ACTIVE')",
+      )
+      .bind(client, ids.workspace, "Prospect", "prospect@example.test")
+      .run();
+    const converted = await acceptPublicProposal({
+      database,
+      now: now + 1,
+      token: await sentToken(),
+    });
+    expect(converted.clientCreated).toBe(false);
+    expect(
+      await database
+        .prepare("SELECT client_id FROM projects WHERE id=?")
+        .bind(converted.projectId)
+        .first(),
+    ).toEqual({ client_id: client });
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM activity_events WHERE event_type='CLIENT_CREATED'")
+        .first<{ count: number }>(),
+    ).toEqual({ count: 0 });
   });
 });

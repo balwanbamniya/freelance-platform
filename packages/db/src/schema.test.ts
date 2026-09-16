@@ -25,6 +25,8 @@ const migrationSql = [
   "0006_long_luke_cage.sql",
   "0007_transition-fences.sql",
   "0008_p3_proposal_authoring.sql",
+  "0009_p3_proposal_delivery.sql",
+  "0010_p3_acceptance_conversion.sql",
 ]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
@@ -114,6 +116,8 @@ describe("baseline identity migration", () => {
         "milestones",
         "project_members",
         "projects",
+        "proposal_acceptance_notifications",
+        "proposal_conversions",
         "proposal_milestones",
         "proposals",
         "users",
@@ -173,9 +177,8 @@ describe("baseline identity migration", () => {
 
       insertInquiry.run("inquiry-main", "workspace-main", "INQUIRY");
       insertInquiry.run("inquiry-status", "workspace-main", "QUALIFIED");
-      expect(() =>
-        insertInquiry.run("inquiry-proposal", "workspace-main", "PROPOSAL_SENT"),
-      ).toThrow();
+      insertInquiry.run("inquiry-proposal", "workspace-main", "PROPOSAL_SENT");
+      insertInquiry.run("inquiry-client", "workspace-main", "CLIENT_CREATED");
       expect(() =>
         database
           .prepare("UPDATE inquiries SET contact_email = ? WHERE id = ?")
@@ -218,6 +221,7 @@ describe("baseline identity migration", () => {
         "QUALIFIED",
         "DISCOVERY",
         "PROPOSAL_SENT",
+        "CLIENT_CREATED",
         "DECLINED",
         "DISQUALIFIED",
         "LOST",

@@ -8,6 +8,7 @@ export const inquiryStatuses = [
   "QUALIFIED",
   "DISCOVERY",
   "PROPOSAL_SENT",
+  "CLIENT_CREATED",
   "DECLINED",
   "DISQUALIFIED",
   "LOST",

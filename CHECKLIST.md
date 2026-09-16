@@ -475,19 +475,19 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p3-03) · **Depends on:** P3-02, P2-01, P2-02, P2-03.
 
-- [ ] Implement an acceptance service that validates proposal state/token, records acceptance, creates or reuses the correct workspace-scoped client, establishes invitation/user and project memberships, and creates the project and proposed milestones.
+- [x] Implement an acceptance service that validates proposal state/token, records acceptance, creates or reuses the correct workspace-scoped client, establishes invitation/user and project memberships, and creates the project and proposed milestones.
 
-- [ ] Commit proposal CONVERTED, its project link, lead CLIENT_CREATED and acceptance/client/project activity consistently; create CLIENT_CREATED only when a client is actually created.
+- [x] Commit proposal CONVERTED, its project link, lead CLIENT_CREATED and acceptance/client/project activity consistently; create CLIENT_CREATED only when a client is actually created.
 
-- [ ] Handle existing email/client identity relationships without granting unrelated project access; return a minimal onboarding result and direct the prospect to client authentication.
+- [x] Handle existing email/client identity relationships without granting unrelated project access; return a minimal onboarding result and direct the prospect to client authentication.
 
-- [ ] Send onboarding/acceptance notifications after commit and record safe delivery failure/retry state; never roll back or repeat successful conversion because email failed.
+- [x] Send onboarding/acceptance notifications after commit and record safe delivery failure/retry state; never roll back or repeat successful conversion because email failed.
 
-- [ ] Test double-clicks, concurrent acceptance, retries after lost responses, expired/revoked tokens, invalid states, existing clients, cross-workspace email matches and injected failures at conversion writes.
+- [x] Test double-clicks, concurrent acceptance, retries after lost responses, expired/revoked tokens, invalid states, existing clients, cross-workspace email matches and injected failures at conversion writes.
 
 **Acceptance:** Acceptance creates exactly one project and the intended memberships/milestones/events, or no partial conversion; retries recover the same result and post-commit email failures do not duplicate data.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Completed locally 2026-09-16. Migration `0010_p3_acceptance_conversion.sql` adds durable conversion and onboarding-delivery state, a workspace-scoped primary-email uniqueness rule, and `CLIENT_CREATED`. The public acceptance route is Turnstile/rate-limit protected and returns an idempotent minimal onboarding result. Worker/D1 coverage verifies exactly-one conversion under concurrent attempts, lost-response retry, revoked/expired/unavailable tokens, same-workspace reuse, cross-workspace isolation, email failure after commit, and full rollback on an injected write failure. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `git diff --check`; no staging or production deployment was performed. P3-04 retains the staging/browser flagship journey and release gate.
 
 <a id="p3-04"></a>
 

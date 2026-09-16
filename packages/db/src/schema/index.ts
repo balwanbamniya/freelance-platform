@@ -64,6 +64,18 @@ export {
   projects,
 } from "./projects";
 export {
+  type NewProposalAcceptanceNotification,
+  type ProposalAcceptanceNotification,
+  type ProposalAcceptanceNotificationState,
+  proposalAcceptanceNotificationStates,
+  proposalAcceptanceNotifications,
+} from "./proposal-acceptance-notifications";
+export {
+  type NewProposalConversion,
+  type ProposalConversion,
+  proposalConversions,
+} from "./proposal-conversions";
+export {
   type NewProposalMilestone,
   type ProposalMilestone,
   proposalMilestones,

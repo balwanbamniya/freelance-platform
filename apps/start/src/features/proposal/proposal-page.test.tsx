@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProposalPage } from "./proposal-page";
 
 const api = vi.hoisted(() => ({
+  acceptProposal: vi.fn(),
   declineProposal: vi.fn(),
   getPublicProposal: vi.fn(),
   requestChanges: vi.fn(),
@@ -53,6 +54,11 @@ beforeEach(() => {
   api.getPublicProposal.mockResolvedValue(active);
   api.requestChanges.mockResolvedValue({ state: "CHANGES_REQUESTED" });
   api.declineProposal.mockResolvedValue({ state: "DECLINED" });
+  api.acceptProposal.mockResolvedValue({
+    state: "CONVERTED",
+    projectId: "project",
+    onboarding: { state: "SENT" },
+  });
 });
 
 describe("public proposal page", () => {
@@ -91,5 +97,20 @@ describe("public proposal page", () => {
         "verified-proposal_decline",
       ),
     );
+  });
+
+  it("accepts only after action-specific bot verification and shows onboarding guidance", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: active.title });
+    await user.click(screen.getByRole("button", { name: "Verify proposal_accept" }));
+    await user.click(screen.getByRole("button", { name: "Accept proposal" }));
+    await waitFor(() =>
+      expect(api.acceptProposal).toHaveBeenCalledWith(
+        "synthetic-token",
+        "verified-proposal_accept",
+      ),
+    );
+    expect(await screen.findByText(/Check your email to sign in/i)).toBeInTheDocument();
   });
 });
