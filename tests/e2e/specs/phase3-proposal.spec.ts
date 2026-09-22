@@ -17,8 +17,17 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   browser,
 }) => {
   test.setTimeout(90_000);
-  const contactName = e2eTarget === "staging" ? "Phase 4 Staging Client" : phase3.contactName;
-  const clientEmail = e2eTarget === "staging" ? "phase4-staging-client@example.test" : phase3.email;
+  const retrySuffix = e2eTarget === "local" && test.info().retry > 0 ? ` ${test.info().retry}` : "";
+  const contactName =
+    e2eTarget === "staging" ? "Phase 4 Staging Client" : `${phase3.contactName}${retrySuffix}`;
+  const clientEmail =
+    e2eTarget === "staging"
+      ? "phase4-staging-client@example.test"
+      : phase3.email.replace("@", `${test.info().retry}@`);
+  const proposalTitle =
+    e2eTarget === "local" && test.info().retry > 0
+      ? `${phase3.proposalTitle} ${test.info().retry}`
+      : phase3.proposalTitle;
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   if (e2eTarget === "local") {
@@ -72,7 +81,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     await owner
       .getByLabel("Qualified or discovery lead")
       .selectOption({ label: `${contactName} · QUALIFIED` });
-    await owner.getByLabel("Proposal title").fill(phase3.proposalTitle);
+    await owner.getByLabel("Proposal title").fill(proposalTitle);
     await owner.getByLabel("Scope").fill("Build and validate the secure ClientFlow handoff.");
     await owner.getByLabel("Deliverables").fill("Client portal\nMilestone review workflow");
     await owner.getByLabel("Assumptions").fill("Prompt synthetic feedback");
@@ -86,19 +95,17 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     await owner.getByLabel("Description").last().fill("Review the delivered work.");
     await owner.getByLabel("Due date").fill("2096-10-02");
     await owner.getByRole("button", { name: "Create draft" }).click();
-    await expect(owner.getByRole("heading", { name: phase3.proposalTitle })).toBeVisible();
+    await expect(owner.getByRole("heading", { name: proposalTitle })).toBeVisible();
     await owner.getByRole("button", { name: "Send proposal" }).click();
     await expect(owner.getByText(/SENT · Revision 1/)).toBeVisible();
   } else {
-    await owner.goto(
-      `${targets.client}/admin/proposals/${readStagingProposalId(phase3.proposalTitle)}`,
-    );
-    await expect(owner.getByRole("heading", { name: phase3.proposalTitle })).toBeVisible();
+    await owner.goto(`${targets.client}/admin/proposals/${readStagingProposalId(proposalTitle)}`);
+    await expect(owner.getByRole("heading", { name: proposalTitle })).toBeVisible();
   }
 
   if (e2eTarget === "local") {
     await prospect.goto(readCapturedUrl(clientEmail, "proposal-ready"));
-    await expect(prospect.getByRole("heading", { name: phase3.proposalTitle })).toBeVisible();
+    await expect(prospect.getByRole("heading", { name: proposalTitle })).toBeVisible();
     const accept = prospect.getByRole("button", { name: "Accept proposal" });
     await expect(accept).toBeEnabled({ timeout: 20_000 });
     await accept.click();
@@ -115,13 +122,13 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     if (await openPortal.isVisible()) await openPortal.click();
   }
   await expect(prospect.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-  await prospect.getByRole("link", { name: new RegExp(phase3.proposalTitle) }).click();
+  await prospect.getByRole("link", { name: new RegExp(proposalTitle) }).click();
   const projectId = new URL(prospect.url()).pathname.split("/").filter(Boolean).at(-1);
   if (!projectId) throw new Error("Converted project ID was not exposed by the client route");
   await prospect.getByRole("link", { name: "Milestones" }).click();
 
   await owner.goto(`${targets.client}/admin/projects`);
-  await owner.getByRole("link", { name: new RegExp(phase3.proposalTitle) }).click();
+  await owner.getByRole("link", { name: new RegExp(proposalTitle) }).click();
   await owner.getByRole("button", { name: "Activate project" }).click();
   await expect(owner.getByText(/ACTIVE · 0% complete/)).toBeVisible();
   await owner.getByRole("button", { name: "Start" }).click();
@@ -157,7 +164,26 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   await expect(prospect.getByText("APPROVED", { exact: true })).toBeVisible();
 
   await owner.reload();
-  await owner.getByRole("button", { name: "Deliver project" }).click();
+  await expect(owner.getByText(/Launch review · APPROVED/)).toBeVisible();
+  await owner
+    .getByLabel("Delivery URL", { exact: true })
+    .fill("https://delivery.example.test/phase3");
+  await Promise.all([
+    owner.waitForResponse(
+      (response) =>
+        response.request().method() === "PATCH" && response.url().includes("/api/admin/projects/"),
+    ),
+    owner.getByRole("button", { name: "Save project" }).click(),
+  ]);
+  await Promise.all([
+    owner.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" && response.url().includes("/api/admin/projects/"),
+    ),
+    owner.getByRole("button", { name: "Deliver project" }).click(),
+  ]);
+  await owner.reload();
+  await expect(owner.getByText(/DELIVERED · 100% complete/)).toBeVisible();
   await owner.getByLabel("Choose a file").setInputFiles({
     name: "phase4-final-handoff.pdf",
     mimeType: "application/pdf",
@@ -170,7 +196,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   await expect(owner.getByText(/COMPLETED · 100% complete/)).toBeVisible();
 
   await prospect.goto(`${targets.client}/projects/${projectId}/files`);
-  await expect(prospect.getByText("phase4-final-handoff.pdf")).toBeVisible();
+  await expect(prospect.getByText("phase4-final-handoff.pdf", { exact: true })).toBeVisible();
   const download = prospect.waitForEvent("download");
   await prospect.getByRole("button", { name: "Download phase4-final-handoff.pdf" }).click();
   await (await download).cancel();
@@ -187,7 +213,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   await prospect.goto(`${targets.client}/projects/${projectId}/activity`);
   await expect(prospect.getByText("Project completed")).toBeVisible();
   await expect(prospect.getByText("File uploaded")).toBeVisible();
-  await expect(prospect.getByText("Comment added")).toBeVisible();
+  await expect(prospect.getByText("Feedback added")).toBeVisible();
   await expect(prospect.getByText("Milestone approved")).toBeVisible();
   await expect(prospect.getByText("Changes requested")).toBeVisible();
   const foreignStatus = await prospect.evaluate(
@@ -204,9 +230,15 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   expect(foreignStatus).toBe(404);
 
   await owner.goto(`${targets.client}/admin/notifications`);
-  await expect(owner.getByRole("heading", { name: "FILE UPLOADED" })).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "COMMENT CREATED" })).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "PROJECT COMPLETED" })).toBeVisible();
+  await expect(
+    owner.getByRole("heading", { name: "FILE UPLOADED", exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("heading", { name: "COMMENT CREATED", exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    owner.getByRole("heading", { name: "PROJECT COMPLETED", exact: true }).first(),
+  ).toBeVisible();
 
   await ownerContext.close();
   await prospectContext.close();
