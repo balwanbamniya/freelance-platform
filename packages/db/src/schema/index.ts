@@ -96,6 +96,12 @@ export {
 } from "./proposals";
 export { type NewUser, type User, users } from "./users";
 export {
+  type NotificationDelivery,
+  notificationDeliveries,
+  notificationDeliveryStates,
+  notificationTemplates,
+} from "./notification-deliveries";
+export {
   type NewWorkspaceMember,
   type WorkspaceMember,
   type WorkspaceMemberRole,

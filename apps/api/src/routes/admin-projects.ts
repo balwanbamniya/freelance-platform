@@ -22,6 +22,8 @@ import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireOwnerWorkspace } from "../services/auth.service";
+import { createConfiguredEmailService } from "../services/email.service";
+import { deliverNotification, listNotificationDeliveries } from "../services/notification.service";
 import {
   attachmentContentDisposition,
   downloadProjectFile,
@@ -66,6 +68,25 @@ function principal(context: { get(key: "principal"): AppEnv["Variables"]["princi
 export function createAdminProjectRoutes() {
   return new Hono<AppEnv>()
     .use("*", sessionAuthentication, requireAuthenticated)
+    .get("/notifications", validator("query", parse(workspaceIdQuery)), async (c) => {
+      const { workspaceId } = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+      return c.json(
+        await listNotificationDeliveries({ database: databaseBinding(c.env), workspaceId }),
+      );
+    })
+    .post("/notifications/:id/retry", validator("query", parse(workspaceIdQuery)), async (c) => {
+      const { workspaceId } = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+      return c.json(
+        await deliverNotification({
+          database: databaseBinding(c.env),
+          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+          id: c.req.param("id"),
+          workspaceId,
+        }),
+      );
+    })
     .get("/clients", validator("query", parse(workspaceIdQuery)), async (c) => {
       const { workspaceId } = c.req.valid("query");
       await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
