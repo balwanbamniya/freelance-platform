@@ -7,6 +7,7 @@ export const projectKeys = {
   milestones: (id: string) => ["client-projects", id, "milestones"] as const,
   comments: (id: string) => ["client-projects", id, "comments"] as const,
   activity: (id: string) => ["client-projects", id, "activity"] as const,
+  files: (id: string) => ["client-projects", id, "files"] as const,
 };
 
 export async function clientProjects(cursor?: string) {
@@ -40,6 +41,15 @@ export async function projectActivity(projectId: string, cursor?: string) {
       query: { limit: "20", ...(cursor ? { cursor } : {}) },
     }),
     "Unable to load activity.",
+  );
+}
+export async function projectFiles(projectId: string, cursor?: string) {
+  return expectJson(
+    apiClient.api.projects[":projectId"].files.$get({
+      param: { projectId },
+      query: { limit: "20", ...(cursor ? { cursor } : {}) },
+    }),
+    "Unable to load files.",
   );
 }
 export async function addComment(projectId: string, content: string) {

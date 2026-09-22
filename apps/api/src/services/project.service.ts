@@ -813,11 +813,14 @@ export async function listActivity(input: {
   const result = await input.database
     .prepare(
       `SELECT activity_events.id, activity_events.event_type, activity_events.created_at,
-       milestones.id AS milestone_id, milestones.title AS milestone_title
+       milestones.id AS milestone_id, milestones.title AS milestone_title,
+       files.id AS file_id, files.original_name AS file_original_name, files.content_type AS file_content_type, files.size AS file_size
        FROM activity_events
        LEFT JOIN milestones
          ON milestones.project_id = activity_events.project_id
         AND milestones.id = json_extract(activity_events.metadata_json, '$.milestoneId')
+       LEFT JOIN files ON files.project_id = activity_events.project_id
+        AND files.id = json_extract(activity_events.metadata_json, '$.fileId')
        WHERE activity_events.project_id = ?
          AND activity_events.event_type IN (${eventPlaceholders})
          ${cursor ? "AND (activity_events.created_at < ? OR (activity_events.created_at = ? AND activity_events.id < ?))" : ""}
@@ -835,6 +838,10 @@ export async function listActivity(input: {
       id: string;
       milestone_id: string | null;
       milestone_title: string | null;
+      file_id: string | null;
+      file_original_name: string | null;
+      file_content_type: string | null;
+      file_size: number | null;
     }>();
   const rows = result.results.slice(0, input.limit);
   const last = rows.at(-1);
@@ -846,6 +853,15 @@ export async function listActivity(input: {
       milestone:
         row.milestone_id && row.milestone_title
           ? { id: row.milestone_id, title: row.milestone_title }
+          : null,
+      file:
+        row.file_id && row.file_original_name && row.file_content_type && row.file_size !== null
+          ? {
+              id: row.file_id,
+              originalName: row.file_original_name,
+              contentType: row.file_content_type,
+              size: row.file_size,
+            }
           : null,
     })),
     nextCursor:

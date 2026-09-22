@@ -17,6 +17,7 @@ import { requireClientProject } from "../services/auth.service";
 import {
   attachmentContentDisposition,
   downloadProjectFile,
+  listProjectFiles,
   uploadProjectFile,
 } from "../services/file.service";
 import {
@@ -96,6 +97,25 @@ export function createProjectRoutes() {
         }),
       );
     })
+    .get(
+      "/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(cursorQuery)),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const access = await clientAccess(c, projectId);
+        const query = c.req.valid("query");
+        return c.json(
+          await listProjectFiles({
+            database: databaseBinding(c.env),
+            projectId,
+            workspaceId: access.workspaceId,
+            limit: query.limit,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+          }),
+        );
+      },
+    )
     .post(
       "/:projectId/files",
       validator("param", parse(projectIdParam)),

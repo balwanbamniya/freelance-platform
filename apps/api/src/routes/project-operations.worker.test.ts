@@ -452,6 +452,7 @@ describe("project operations", () => {
     expect(Object.keys(firstBody.items[0] ?? {}).sort()).toEqual([
       "createdAt",
       "eventType",
+      "file",
       "id",
       "milestone",
     ]);

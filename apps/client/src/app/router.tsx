@@ -3,6 +3,7 @@ import { AppShell } from "../components/app-shell";
 import { AccountPage } from "../features/auth/account-page";
 import { LoginPage } from "../features/auth/login-page";
 import { VerifyPage } from "../features/auth/verify-page";
+import { ProjectFilesPage } from "../features/files/project-files";
 import { HomePage } from "../features/home/home-page";
 import { AdminPage } from "../features/leads/admin-page";
 import { LeadDetailPage } from "../features/leads/lead-detail-page";
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
       { path: "projects/:projectId", Component: ProjectOverviewPage },
       { path: "projects/:projectId/overview", Component: ProjectOverviewPage },
       { path: "projects/:projectId/milestones", Component: ProjectMilestonesPage },
+      { path: "projects/:projectId/files", Component: ProjectFilesPage },
       { path: "projects/:projectId/feedback", Component: ProjectFeedbackPage },
       { path: "projects/:projectId/activity", Component: ProjectActivityPage },
       {

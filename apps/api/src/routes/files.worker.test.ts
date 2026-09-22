@@ -101,6 +101,70 @@ function uploadRequest(cookieValue: string, bytes: Uint8Array, type = "applicati
 beforeEach(reset);
 
 describe("project files", () => {
+  it("lists only available, safe file metadata for the authorized project", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    const bytes = new TextEncoder().encode("listed file");
+    const created = await app.request(
+      `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=deliverable.pdf`,
+      uploadRequest(owner, bytes),
+      env,
+    );
+    expect(created.status).toBe(201);
+    await database
+      .prepare(
+        "INSERT INTO files (id,workspace_id,project_id,uploaded_by_user_id,r2_key,original_name,content_type,size) VALUES (?,?,?,?,?,?,?,?)",
+      )
+      .bind(
+        crypto.randomUUID(),
+        ids.workspace,
+        ids.project,
+        ids.owner,
+        "pending-key",
+        "pending.pdf",
+        "application/pdf",
+        3,
+      )
+      .run();
+    const listed = await app.request(
+      `/api/projects/${ids.project}/files?limit=20`,
+      { headers: { Cookie: client, Origin: origin } },
+      env,
+    );
+    expect(listed.status).toBe(200);
+    const body = await listed.json<{
+      items: Array<Record<string, unknown>>;
+      nextCursor: string | null;
+    }>();
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0]).toMatchObject({
+      originalName: "deliverable.pdf",
+      contentType: "application/pdf",
+      uploader: { id: ids.owner },
+    });
+    expect(body.items[0]).not.toHaveProperty("r2Key");
+    expect(body.nextCursor).toBeNull();
+    const activity = await app.request(
+      `/api/projects/${ids.project}/activity?limit=20`,
+      { headers: { Cookie: client, Origin: origin } },
+      env,
+    );
+    expect(
+      (await activity.json<{ items: Array<{ file: { originalName: string } | null }> }>()).items[0]
+        ?.file,
+    ).toEqual(expect.objectContaining({ originalName: "deliverable.pdf" }));
+    expect(
+      (
+        await app.request(
+          `/api/projects/${ids.foreignProject}/files?limit=20`,
+          { headers: { Cookie: client, Origin: origin } },
+          env,
+        )
+      ).status,
+    ).toBe(404);
+  });
+
   it("creates matching owner metadata, object, activity, and a client-safe download", async () => {
     const app = createApp();
     const owner = await cookie(ids.owner);

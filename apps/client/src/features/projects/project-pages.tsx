@@ -112,6 +112,8 @@ function Detail() {
       <nav>
         <Link to="milestones">Milestones</Link>
         {" · "}
+        <Link to="files">Files</Link>
+        {" · "}
         <Link to="feedback">Feedback</Link>
         {" · "}
         <Link to="activity">Activity</Link>
@@ -298,6 +300,9 @@ export function ProjectActivityPage() {
               <li key={event.id}>
                 <strong>{activityLabel(event.eventType)}</strong>
                 {event.milestone ? <span>{event.milestone.title}</span> : null}
+                {event.file ? (
+                  <Link to={`/projects/${projectId}/files`}>{event.file.originalName}</Link>
+                ) : null}
                 <time>{new Date(event.createdAt).toLocaleString()}</time>
               </li>
             ))}

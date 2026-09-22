@@ -25,6 +25,25 @@ type FileRow = {
   size: number;
 };
 
+type FileCursor = { createdAt: number; id: string };
+
+function encodeCursor(cursor: FileCursor) {
+  return btoa(JSON.stringify(cursor));
+}
+
+function decodeCursor(cursor: string): FileCursor {
+  try {
+    const value = JSON.parse(atob(cursor)) as FileCursor;
+    if (typeof value.id !== "string" || !Number.isSafeInteger(value.createdAt)) throw new Error();
+    return value;
+  } catch {
+    throw new ValidationError({
+      code: "INVALID_CURSOR",
+      message: "The pagination cursor is invalid.",
+    });
+  }
+}
+
 function contentType(value: string | undefined) {
   const normalized = value?.split(";", 1)[0]?.trim().toLowerCase();
   if (!normalized || !allowedContentTypes.has(normalized)) {
@@ -180,6 +199,64 @@ export async function downloadProjectFile(input: {
   const object = await input.files.get(row.r2_key);
   if (!object) throw new NotFound();
   return { object, row };
+}
+
+export async function listProjectFiles(input: {
+  cursor?: string;
+  database: D1Database;
+  limit: number;
+  projectId: string;
+  workspaceId: string;
+}) {
+  const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const result = await input.database
+    .prepare(
+      `SELECT files.id, files.original_name, files.content_type, files.size, files.created_at,
+              milestones.id AS milestone_id, milestones.title AS milestone_title,
+              users.id AS uploader_id, users.name AS uploader_name
+       FROM files JOIN users ON users.id = files.uploaded_by_user_id
+       LEFT JOIN milestones ON milestones.id = files.milestone_id AND milestones.project_id = files.project_id
+       WHERE files.workspace_id = ? AND files.project_id = ? AND files.availability_state = 'AVAILABLE'
+         ${cursor ? "AND (files.created_at < ? OR (files.created_at = ? AND files.id < ?))" : ""}
+       ORDER BY files.created_at DESC, files.id DESC LIMIT ?`,
+    )
+    .bind(
+      input.workspaceId,
+      input.projectId,
+      ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
+      input.limit + 1,
+    )
+    .all<{
+      content_type: string;
+      created_at: number;
+      id: string;
+      milestone_id: string | null;
+      milestone_title: string | null;
+      original_name: string;
+      size: number;
+      uploader_id: string;
+      uploader_name: string | null;
+    }>();
+  const rows = result.results.slice(0, input.limit);
+  const last = rows.at(-1);
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      originalName: row.original_name,
+      contentType: row.content_type,
+      size: row.size,
+      createdAt: row.created_at,
+      uploader: { id: row.uploader_id, name: row.uploader_name },
+      milestone:
+        row.milestone_id && row.milestone_title
+          ? { id: row.milestone_id, title: row.milestone_title }
+          : null,
+    })),
+    nextCursor:
+      result.results.length > input.limit && last
+        ? encodeCursor({ createdAt: last.created_at, id: last.id })
+        : null,
+  };
 }
 
 export function attachmentContentDisposition(originalName: string) {

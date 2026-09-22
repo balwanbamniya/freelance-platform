@@ -553,7 +553,7 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 **Acceptance:** Owner and client can exchange authorized deliverables, review them in context and complete an engagement with accurate files and timeline views.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Local implementation completed 2026-09-22: authorized owner/client paginated file listings return only available, safe metadata; upload activity carries safe file context; the client files route and owner project panel provide milestone association, progress/cancel/retry, authenticated downloads and final-delivery presentation. `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter @clientflow/db run db:check`, local D1 smoke, 63 API Worker tests and 20 client tests pass. The expanded Playwright journey and mobile keyboard check are committed, but local Chromium installation repeatedly timed out while downloading, so browser execution remains blocked. P4-02 remains unchecked pending browser evidence and the P4-01 staging/production R2 binding verification.
 
 <a id="p4-03"></a>
 

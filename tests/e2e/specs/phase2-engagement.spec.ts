@@ -80,7 +80,20 @@ test("owner and client complete a revision, approval, delivery, and completion j
 
   await owner.reload();
   await owner.getByRole("button", { name: "Deliver project" }).click();
+  await owner.getByLabel("Choose a file").setInputFiles({
+    name: "final-handoff.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("synthetic final handoff"),
+  });
+  await owner.getByLabel("Milestone (optional)").selectOption({ label: "Design review" });
+  await owner.getByRole("button", { name: "Upload file" }).click();
+  await expect(owner.getByText("final-handoff.pdf")).toBeVisible();
   await expect(owner.getByText(/DELIVERED · 100% complete/)).toBeVisible();
+  await client.goto(`${targets.client}/projects/${projectId}/files`);
+  await expect(client.getByRole("heading", { name: "Final delivery" })).toBeVisible();
+  const download = client.waitForEvent("download");
+  await client.getByRole("button", { name: "Download final-handoff.pdf" }).click();
+  await (await download).cancel();
   await owner.getByRole("button", { name: "Complete project" }).click();
   await expect(owner.getByText(/COMPLETED · 100% complete/)).toBeVisible();
 
@@ -99,4 +112,18 @@ test("owner and client complete a revision, approval, delivery, and completion j
 
   await ownerContext.close();
   await clientContext.close();
+});
+
+test("project file controls remain keyboard reachable on mobile", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  await context.addCookies([
+    { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
+  ]);
+  const page = await context.newPage();
+  await page.goto(`${targets.client}/admin/projects/${phase2Ids.holdingProject}`);
+  await expect(page.getByLabel("Choose a file")).toBeVisible();
+  await page.getByLabel("Choose a file").focus();
+  await expect(page.getByLabel("Choose a file")).toBeFocused();
+  await expect(page.getByLabel("Milestone (optional)")).toBeVisible();
+  await context.close();
 });

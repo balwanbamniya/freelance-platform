@@ -25,6 +25,7 @@ import { requireOwnerWorkspace } from "../services/auth.service";
 import {
   attachmentContentDisposition,
   downloadProjectFile,
+  listProjectFiles,
   uploadProjectFile,
 } from "../services/file.service";
 import {
@@ -177,6 +178,25 @@ export function createAdminProjectRoutes() {
             database: databaseBinding(c.env),
             projectId: c.req.valid("param").projectId,
             workspaceId,
+          }),
+        );
+      },
+    )
+    .get(
+      "/projects/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(cursorQuery.and(workspaceIdQuery))),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const query = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), query.workspaceId);
+        return c.json(
+          await listProjectFiles({
+            database: databaseBinding(c.env),
+            projectId,
+            workspaceId: query.workspaceId,
+            limit: query.limit,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
           }),
         );
       },

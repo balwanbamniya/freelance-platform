@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { Link, useParams } from "react-router";
 import { useSession } from "../auth/auth-query";
 import { ClientAccessForm } from "../client-access/client-access-form";
+import { OwnerFilesPanel } from "../files/project-files";
 import { OwnerGuard } from "../leads/owner-guard";
 import {
   addOwnerComment,
@@ -393,6 +394,7 @@ function OwnerFeedback({ projectId, workspaceId }: { projectId: string; workspac
                 <li key={event.id}>
                   <strong>{event.eventType.replaceAll("_", " ")}</strong>
                   {event.milestone ? ` · ${event.milestone.title}` : ""}
+                  {event.file ? <span> · {event.file.originalName}</span> : ""}
                   <time>{new Date(event.createdAt).toLocaleString()}</time>
                 </li>
               ))}
@@ -586,6 +588,11 @@ function ProjectDetail() {
         <EmptyState title="No milestones yet" description="Add the first delivery checkpoint." />
       )}
       <OwnerFeedback projectId={projectId} workspaceId={workspaceId} />
+      <OwnerFilesPanel
+        projectId={projectId}
+        projectStatus={item.status}
+        workspaceId={workspaceId}
+      />
     </section>
   );
 }
