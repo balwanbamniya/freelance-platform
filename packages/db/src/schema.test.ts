@@ -27,6 +27,7 @@ const migrationSql = [
   "0008_p3_proposal_authoring.sql",
   "0009_p3_proposal_delivery.sql",
   "0010_p3_acceptance_conversion.sql",
+  "0012_add_project_files.sql",
 ]
   .map((name) => readFileSync(new URL(`../../../migrations/${name}`, import.meta.url), "utf8"))
   .join("\n");
@@ -111,6 +112,7 @@ describe("baseline identity migration", () => {
         "client_users",
         "clients",
         "comments",
+        "files",
         "inquiries",
         "magic_link_tokens",
         "milestones",
@@ -149,6 +151,8 @@ describe("baseline identity migration", () => {
           "magic_link_tokens_user_purpose_created_at_idx",
           "inquiries_workspace_email_created_at_idx",
           "inquiries_workspace_status_created_at_idx",
+          "files_project_availability_created_at_idx",
+          "files_r2_key_unique",
           "workspaces_slug_unique",
           "workspaces_owner_user_id_idx",
           "workspace_members_user_role_idx",
@@ -231,6 +235,7 @@ describe("baseline identity migration", () => {
       expect(activityActorTypes).toEqual(["PUBLIC", "AUTHENTICATED", "SYSTEM"]);
       expect(activityEventTypes).toContain("INQUIRY_CREATED");
       expect(activityEventTypes).toContain("LEAD_DISCOVERY_STARTED");
+      expect(activityEventTypes).toContain("FILE_UPLOADED");
     });
   });
 

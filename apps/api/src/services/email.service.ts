@@ -9,13 +9,33 @@ export type ProposalReadyMessage = {
   recipient: string;
   title: string;
 };
+export type NotificationMessage = {
+  idempotencyKey: string;
+  recipient: string;
+  resourcePath: string;
+  template: string;
+};
 
 export interface EmailService {
   sendMagicLink(message: MagicLinkMessage): Promise<void>;
   sendProposalReady?(message: ProposalReadyMessage): Promise<void>;
+  sendNotification?(message: NotificationMessage): Promise<void>;
 }
 
 export type SentEmail = MagicLinkMessage & { template: "magic-link" };
+
+const notificationCopy: Record<string, { subject: string; text: string }> = {
+  INQUIRY_CREATED: { subject: "New project inquiry", text: "A new inquiry is ready to review." },
+  PROPOSAL_READY: { subject: "Proposal ready", text: "Your proposal is ready to review." },
+  PROPOSAL_ACCEPTED: { subject: "Proposal accepted", text: "A proposal was accepted." },
+  MILESTONE_READY: {
+    subject: "Milestone ready for review",
+    text: "A project milestone is ready for review.",
+  },
+  FILE_UPLOADED: { subject: "New project file", text: "A project file is ready." },
+  COMMENT_CREATED: { subject: "New project comment", text: "A project comment is ready." },
+  PROJECT_COMPLETED: { subject: "Project completed", text: "A project was completed." },
+};
 
 export function createTestEmailService() {
   const messages: SentEmail[] = [];
@@ -31,6 +51,14 @@ export function createTestEmailService() {
       async sendProposalReady(message: ProposalReadyMessage) {
         proposalMessages.push({ ...message, template: "proposal-ready" });
       },
+      async sendNotification(message: NotificationMessage) {
+        messages.push({
+          idempotencyKey: message.idempotencyKey,
+          loginUrl: message.resourcePath,
+          recipient: message.recipient,
+          template: "magic-link",
+        });
+      },
     } satisfies EmailService,
   };
 }
@@ -45,6 +73,34 @@ function escapeHtml(value: string) {
 }
 
 export function createResendEmailService(env: Cloudflare.Env): EmailService {
+  async function sendNotification(message: NotificationMessage) {
+    const copy = notificationCopy[message.template] ?? {
+      subject: "ClientFlow update",
+      text: "A project update is ready.",
+    };
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      signal: AbortSignal.timeout(5_000),
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": message.idempotencyKey,
+        "User-Agent": "clientflow-api/1.0",
+      },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM,
+        to: [message.recipient],
+        subject: copy.subject,
+        text: `${copy.text}\n\n${message.resourcePath}`,
+        html: `<p>${copy.text}</p><p><a href="${escapeHtml(message.resourcePath)}">View update</a></p>`,
+      }),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error("EMAIL_DELIVERY_FAILED");
+    }
+    await response.body?.cancel();
+  }
   return {
     async sendMagicLink(message) {
       const escapedLoginUrl = escapeHtml(message.loginUrl);
@@ -98,6 +154,7 @@ export function createResendEmailService(env: Cloudflare.Env): EmailService {
       }
       await response.body?.cancel();
     },
+    sendNotification,
   };
 }
 
@@ -160,6 +217,15 @@ function createCaptureEmailService(env: Cloudflare.Env, database: D1Database): E
         idempotencyKey: message.idempotencyKey,
         recipient: message.recipient,
         template: "proposal-ready",
+      });
+    },
+    async sendNotification(message) {
+      await maybeFail(message.recipient);
+      await captureEmail(database, {
+        deliveryUrl: message.resourcePath,
+        idempotencyKey: message.idempotencyKey,
+        recipient: message.recipient,
+        template: "magic-link",
       });
     },
   };

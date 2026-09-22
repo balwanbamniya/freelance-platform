@@ -23,6 +23,8 @@ export const ownerKeys = {
     ["owner", workspaceId, "projects", projectId, "comments"] as const,
   activity: (workspaceId: string, projectId: string) =>
     ["owner", workspaceId, "projects", projectId, "activity"] as const,
+  files: (workspaceId: string, projectId: string) =>
+    ["owner", workspaceId, "projects", projectId, "files"] as const,
 };
 
 export const ownerClients = (workspaceId: string) =>
@@ -156,4 +158,13 @@ export const ownerActivity = (workspaceId: string, projectId: string, cursor?: s
       query: { workspaceId, limit: "20", ...(cursor ? { cursor } : {}) },
     }),
     "Unable to load activity.",
+  );
+
+export const ownerFiles = (workspaceId: string, projectId: string, cursor?: string) =>
+  expectJson(
+    apiClient.api.admin.projects[":projectId"].files.$get({
+      param: { projectId },
+      query: { workspaceId, limit: "20", ...(cursor ? { cursor } : {}) },
+    }),
+    "Unable to load files.",
   );

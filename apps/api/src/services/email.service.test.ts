@@ -70,4 +70,32 @@ describe("Resend email adapter", () => {
     ).rejects.toThrow("EMAIL_DELIVERY_FAILED");
     expect(cancel).toHaveBeenCalledTimes(1);
   });
+
+  it("renders a minimal semantic notification without private content", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const service = createResendEmailService({
+      EMAIL_FROM: "ClientFlow <auth@example.test>",
+      RESEND_API_KEY: "re_synthetic",
+    } as unknown as Cloudflare.Env);
+
+    await service.sendNotification?.({
+      idempotencyKey: "notification/FILE_UPLOADED/event/user",
+      recipient: "client@example.test",
+      resourcePath: "https://client.example.test/projects/project/files",
+      template: "FILE_UPLOADED",
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({
+      subject: "New project file",
+      to: ["client@example.test"],
+    });
+    expect(body.text).toBe(
+      "A project file is ready.\n\nhttps://client.example.test/projects/project/files",
+    );
+    expect(body.text).not.toContain("filename");
+  });
 });

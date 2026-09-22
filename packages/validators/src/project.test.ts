@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { changeRequestCommand, milestoneCommand, projectCommand } from "./project";
+import {
+  changeRequestCommand,
+  fileUploadMetadataQuery,
+  milestoneCommand,
+  projectCommand,
+} from "./project";
 
 const workspaceId = "10000000-0000-4000-8000-000000000001";
 const clientId = "10000000-0000-4000-8000-000000000002";
@@ -44,5 +49,13 @@ describe("project workflow validation", () => {
     );
     expect(changeRequestCommand.safeParse({ content: "   " }).success).toBe(false);
     expect(changeRequestCommand.safeParse({ content: "x".repeat(4_001) }).success).toBe(false);
+  });
+
+  it("accepts safe file metadata and rejects path-like names", () => {
+    expect(fileUploadMetadataQuery.parse({ filename: " brief.pdf " })).toEqual({
+      filename: "brief.pdf",
+    });
+    expect(fileUploadMetadataQuery.safeParse({ filename: "../../brief.pdf" }).success).toBe(false);
+    expect(fileUploadMetadataQuery.safeParse({ filename: "brief\n.pdf" }).success).toBe(false);
   });
 });

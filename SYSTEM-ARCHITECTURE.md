@@ -924,6 +924,11 @@ Candidate transactional use cases:
 
 External email is generally not part of the DB transaction. Record enough state to retry notifications safely.
 
+Phase 4 workflow notifications persist recipient-derived, idempotent delivery records after the
+authoritative transition commits. Owner diagnostics expose only masked recipients and fixed failure
+codes. A conditional delivery claim prevents concurrent sends and permits recovery of interrupted
+`SENDING` attempts after a bounded stale interval; retries never rerun the business transition.
+
 On D1, the baseline atomic primitive is a prepared-statement `D1Database.batch()`, not
 application-issued transaction SQL. A failed batch statement rolls the complete batch back.
 Conditional transitions guard the authoritative update and every dependent write with the expected

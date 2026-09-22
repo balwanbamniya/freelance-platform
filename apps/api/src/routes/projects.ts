@@ -2,16 +2,26 @@ import {
   changeRequestCommand,
   cursorQuery,
   feedbackCommand,
+  fileIdParam,
+  fileUploadMetadataQuery,
   milestoneIdParam,
   projectIdParam,
 } from "@clientflow/validators";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
-import { databaseBinding } from "../lib/bindings";
+import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireClientProject } from "../services/auth.service";
+import { createConfiguredEmailService } from "../services/email.service";
+import {
+  attachmentContentDisposition,
+  downloadProjectFile,
+  listProjectFiles,
+  uploadProjectFile,
+} from "../services/file.service";
+import { emitWorkflowNotifications } from "../services/notification.service";
 import {
   createComment,
   getProject,
@@ -89,6 +99,94 @@ export function createProjectRoutes() {
         }),
       );
     })
+    .get(
+      "/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(cursorQuery)),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const access = await clientAccess(c, projectId);
+        const query = c.req.valid("query");
+        return c.json(
+          await listProjectFiles({
+            database: databaseBinding(c.env),
+            projectId,
+            workspaceId: access.workspaceId,
+            limit: query.limit,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+          }),
+        );
+      },
+    )
+    .post(
+      "/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(fileUploadMetadataQuery)),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const access = await clientAccess(c, projectId);
+        const body = c.req.raw.body;
+        if (!body)
+          throw new ValidationError({
+            code: "FILE_BODY_REQUIRED",
+            message: "A file body is required.",
+          });
+        const metadata = c.req.valid("query");
+        const actor = principal(c);
+        const uploaded = await uploadProjectFile({
+          actorUserId: actor.userId,
+          body,
+          contentLength: c.req.header("Content-Length"),
+          contentType: c.req.header("Content-Type"),
+          database: databaseBinding(c.env),
+          files: filesBinding(c.env),
+          ...(metadata.milestoneId ? { milestoneId: metadata.milestoneId } : {}),
+          originalName: metadata.filename,
+          projectId,
+          reauthorize: async () => {
+            await clientAccess(c, projectId);
+          },
+          workspaceId: access.workspaceId,
+        });
+        await emitWorkflowNotifications({
+          actorUserId: actor.userId,
+          audience: "OPPOSITE_PARTY",
+          database: databaseBinding(c.env),
+          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+          eventId: uploaded.id,
+          projectId,
+          resourceUrl: new URL(`/admin/projects/${projectId}`, c.env.CLIENT_APP_ORIGIN).toString(),
+          template: "FILE_UPLOADED",
+          workspaceId: access.workspaceId,
+        });
+        return c.json(uploaded, 201);
+      },
+    )
+    .get(
+      "/:projectId/files/:fileId/download",
+      validator("param", parse(projectIdParam.merge(fileIdParam))),
+      async (c) => {
+        const params = c.req.valid("param");
+        const access = await clientAccess(c, params.projectId);
+        const { object, row } = await downloadProjectFile({
+          database: databaseBinding(c.env),
+          fileId: params.fileId,
+          files: filesBinding(c.env),
+          projectId: params.projectId,
+          reauthorize: async () => {
+            await clientAccess(c, params.projectId);
+          },
+          workspaceId: access.workspaceId,
+        });
+        return c.body(object.body, 200, {
+          "Cache-Control": "private, no-store",
+          "Content-Disposition": attachmentContentDisposition(row.original_name),
+          "Content-Length": String(row.size),
+          "Content-Type": row.content_type,
+          ETag: object.httpEtag,
+        });
+      },
+    )
     .post(
       "/:projectId/milestones/:milestoneId/:action",
       validator("param", parse(projectIdParam.merge(milestoneIdParam).passthrough())),
@@ -142,16 +240,26 @@ export function createProjectRoutes() {
       async (c) => {
         const projectId = c.req.valid("param").projectId;
         const access = await clientAccess(c, projectId);
-        return c.json(
-          await createComment({
-            ...c.req.valid("json"),
-            actorUserId: principal(c).userId,
-            database: databaseBinding(c.env),
-            projectId,
-            workspaceId: access.workspaceId,
-          }),
-          201,
-        );
+        const actor = principal(c);
+        const result = await createComment({
+          ...c.req.valid("json"),
+          actorUserId: actor.userId,
+          database: databaseBinding(c.env),
+          projectId,
+          workspaceId: access.workspaceId,
+        });
+        await emitWorkflowNotifications({
+          actorUserId: actor.userId,
+          audience: "OPPOSITE_PARTY",
+          database: databaseBinding(c.env),
+          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+          eventId: crypto.randomUUID(),
+          projectId,
+          resourceUrl: new URL(`/admin/projects/${projectId}`, c.env.CLIENT_APP_ORIGIN).toString(),
+          template: "COMMENT_CREATED",
+          workspaceId: access.workspaceId,
+        });
+        return c.json(result, 201);
       },
     )
     .get(

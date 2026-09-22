@@ -101,4 +101,5 @@ export async function createInquiry(input: CreateInquiryInput) {
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
     throw new InternalError();
   }
+  return { inquiryId, workspaceId };
 }

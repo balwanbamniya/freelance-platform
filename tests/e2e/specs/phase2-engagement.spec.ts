@@ -10,6 +10,7 @@ test.skip(
 test("owner and client complete a revision, approval, delivery, and completion journey", async ({
   browser,
 }) => {
+  test.setTimeout(60_000);
   const ownerContext = await browser.newContext();
   const clientContext = await browser.newContext();
   await ownerContext.addCookies([
@@ -74,15 +75,39 @@ test("owner and client complete a revision, approval, delivery, and completion j
 
   await owner.reload();
   await owner.getByRole("button", { name: "Ready for review" }).click();
+  await expect(owner.getByText(/Design review · READY_FOR_REVIEW/)).toBeVisible();
   await client.reload();
   await client.getByRole("button", { name: "Approve" }).click();
   await expect(client.getByText("APPROVED", { exact: true })).toBeVisible();
 
   await owner.reload();
   await owner.getByRole("button", { name: "Deliver project" }).click();
+  await owner.getByLabel("Choose a file").setInputFiles({
+    name: "final-handoff.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("synthetic final handoff"),
+  });
+  await owner.getByLabel("Milestone (optional)").selectOption({ label: "Design review" });
+  await owner.getByRole("button", { name: "Upload file" }).click();
+  await expect(owner.getByText("final-handoff.pdf")).toBeVisible();
   await expect(owner.getByText(/DELIVERED · 100% complete/)).toBeVisible();
+  await client.goto(`${targets.client}/projects/${projectId}/files`);
+  await expect(client.getByRole("heading", { name: "Final delivery" })).toBeVisible();
+  const download = client.waitForEvent("download");
+  await client.getByRole("button", { name: "Download final-handoff.pdf" }).click();
+  await (await download).cancel();
   await owner.getByRole("button", { name: "Complete project" }).click();
   await expect(owner.getByText(/COMPLETED · 100% complete/)).toBeVisible();
+
+  await client.goto(`${targets.client}/projects/${projectId}/feedback`);
+  await client.getByLabel("Add feedback").fill("The final handoff file is ready to archive.");
+  await Promise.all([
+    client.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/comments"),
+    ),
+    client.getByRole("button", { name: "Send feedback" }).click(),
+  ]);
+  await expect(client.getByText("The final handoff file is ready to archive.")).toBeVisible();
 
   await client.goto(`${targets.client}/projects/${projectId}/activity`);
   await expect(client.getByText("Project completed")).toBeVisible();
@@ -97,6 +122,25 @@ test("owner and client complete a revision, approval, delivery, and completion j
   );
   expect(foreignStatus).toBe(404);
 
+  await owner.goto(`${targets.client}/admin/notifications`);
+  await expect(owner.getByRole("heading", { name: "FILE UPLOADED" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "COMMENT CREATED" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "PROJECT COMPLETED" })).toBeVisible();
+
   await ownerContext.close();
   await clientContext.close();
+});
+
+test("project file controls remain keyboard reachable on mobile", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  await context.addCookies([
+    { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
+  ]);
+  const page = await context.newPage();
+  await page.goto(`${targets.client}/admin/projects/${phase2Ids.holdingProject}`);
+  await expect(page.getByLabel("Choose a file")).toBeVisible();
+  await page.getByLabel("Choose a file").focus();
+  await expect(page.getByLabel("Choose a file")).toBeFocused();
+  await expect(page.getByLabel("Milestone (optional)")).toBeVisible();
+  await context.close();
 });

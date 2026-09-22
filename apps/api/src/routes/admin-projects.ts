@@ -4,6 +4,8 @@ import {
   clientUpdateCommand,
   cursorQuery,
   feedbackCommand,
+  fileIdParam,
+  fileUploadMetadataQuery,
   milestoneCommand,
   milestoneIdParam,
   milestoneUpdateCommand,
@@ -16,10 +18,23 @@ import {
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
-import { databaseBinding } from "../lib/bindings";
+import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireOwnerWorkspace } from "../services/auth.service";
+import { createConfiguredEmailService } from "../services/email.service";
+import {
+  attachmentContentDisposition,
+  downloadProjectFile,
+  listProjectFiles,
+  uploadProjectFile,
+} from "../services/file.service";
+import {
+  deliverNotification,
+  emitWorkflowNotifications,
+  listNotificationDeliveries,
+  type NotificationTemplate,
+} from "../services/notification.service";
 import {
   createClient,
   createComment,
@@ -55,9 +70,50 @@ function principal(context: { get(key: "principal"): AppEnv["Variables"]["princi
   return value;
 }
 
+async function notifyProject(
+  context: import("hono").Context<AppEnv>,
+  input: {
+    actorUserId: string;
+    audience: "CLIENTS" | "OPPOSITE_PARTY";
+    eventId: string;
+    projectId: string;
+    template: NotificationTemplate;
+    workspaceId: string;
+  },
+) {
+  await emitWorkflowNotifications({
+    ...input,
+    database: databaseBinding(context.env),
+    emailService: createConfiguredEmailService(context.env, databaseBinding(context.env)),
+    resourceUrl: new URL(
+      `/projects/${input.projectId}/${input.template === "FILE_UPLOADED" ? "files" : input.template === "COMMENT_CREATED" ? "feedback" : "milestones"}`,
+      context.env.CLIENT_APP_ORIGIN,
+    ).toString(),
+  });
+}
+
 export function createAdminProjectRoutes() {
   return new Hono<AppEnv>()
     .use("*", sessionAuthentication, requireAuthenticated)
+    .get("/notifications", validator("query", parse(workspaceIdQuery)), async (c) => {
+      const { workspaceId } = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+      return c.json(
+        await listNotificationDeliveries({ database: databaseBinding(c.env), workspaceId }),
+      );
+    })
+    .post("/notifications/:id/retry", validator("query", parse(workspaceIdQuery)), async (c) => {
+      const { workspaceId } = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
+      return c.json(
+        await deliverNotification({
+          database: databaseBinding(c.env),
+          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+          id: c.req.param("id"),
+          workspaceId,
+        }),
+      );
+    })
     .get("/clients", validator("query", parse(workspaceIdQuery)), async (c) => {
       const { workspaceId } = c.req.valid("query");
       await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
@@ -174,6 +230,94 @@ export function createAdminProjectRoutes() {
         );
       },
     )
+    .get(
+      "/projects/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(cursorQuery.and(workspaceIdQuery))),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const query = c.req.valid("query");
+        await requireOwnerWorkspace(databaseBinding(c.env), principal(c), query.workspaceId);
+        return c.json(
+          await listProjectFiles({
+            database: databaseBinding(c.env),
+            projectId,
+            workspaceId: query.workspaceId,
+            limit: query.limit,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+          }),
+        );
+      },
+    )
+    .post(
+      "/projects/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(fileUploadMetadataQuery.and(workspaceIdQuery))),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const metadata = c.req.valid("query");
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, metadata.workspaceId);
+        const body = c.req.raw.body;
+        if (!body)
+          throw new ValidationError({
+            code: "FILE_BODY_REQUIRED",
+            message: "A file body is required.",
+          });
+        const uploaded = await uploadProjectFile({
+          actorUserId: actor.userId,
+          body,
+          contentLength: c.req.header("Content-Length"),
+          contentType: c.req.header("Content-Type"),
+          database: databaseBinding(c.env),
+          files: filesBinding(c.env),
+          ...(metadata.milestoneId ? { milestoneId: metadata.milestoneId } : {}),
+          originalName: metadata.filename,
+          projectId,
+          reauthorize: async () => {
+            await requireOwnerWorkspace(databaseBinding(c.env), actor, metadata.workspaceId);
+          },
+          workspaceId: metadata.workspaceId,
+        });
+        await notifyProject(c, {
+          actorUserId: actor.userId,
+          audience: "OPPOSITE_PARTY",
+          eventId: uploaded.id,
+          projectId,
+          template: "FILE_UPLOADED",
+          workspaceId: metadata.workspaceId,
+        });
+        return c.json(uploaded, 201);
+      },
+    )
+    .get(
+      "/projects/:projectId/files/:fileId/download",
+      validator("param", parse(projectIdParam.merge(fileIdParam))),
+      validator("query", parse(workspaceIdQuery)),
+      async (c) => {
+        const params = c.req.valid("param");
+        const { workspaceId } = c.req.valid("query");
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, workspaceId);
+        const { object, row } = await downloadProjectFile({
+          database: databaseBinding(c.env),
+          fileId: params.fileId,
+          files: filesBinding(c.env),
+          projectId: params.projectId,
+          reauthorize: async () => {
+            await requireOwnerWorkspace(databaseBinding(c.env), actor, workspaceId);
+          },
+          workspaceId,
+        });
+        return c.body(object.body, 200, {
+          "Cache-Control": "private, no-store",
+          "Content-Disposition": attachmentContentDisposition(row.original_name),
+          "Content-Length": String(row.size),
+          "Content-Type": row.content_type,
+          ETag: object.httpEtag,
+        });
+      },
+    )
     .post(
       "/projects/:projectId/milestones",
       validator("param", parse(projectIdParam)),
@@ -220,16 +364,24 @@ export function createAdminProjectRoutes() {
         if (action !== "start" && action !== "ready") throw new NotFound();
         const actor = principal(c);
         await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
-        return c.json(
-          await transitionMilestone({
-            action,
+        const result = await transitionMilestone({
+          action,
+          actorUserId: actor.userId,
+          database: databaseBinding(c.env),
+          projectId: params.projectId,
+          milestoneId: params.milestoneId,
+          workspaceId: command.workspaceId,
+        });
+        if (action === "ready")
+          await notifyProject(c, {
             actorUserId: actor.userId,
-            database: databaseBinding(c.env),
+            audience: "CLIENTS",
+            eventId: `${params.milestoneId}:ready`,
             projectId: params.projectId,
-            milestoneId: params.milestoneId,
+            template: "MILESTONE_READY",
             workspaceId: command.workspaceId,
-          }),
-        );
+          });
+        return c.json(result);
       },
     )
     .get(
@@ -256,15 +408,21 @@ export function createAdminProjectRoutes() {
         const command = c.req.valid("json");
         const actor = principal(c);
         await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
-        return c.json(
-          await createComment({
-            ...command,
-            actorUserId: actor.userId,
-            database: databaseBinding(c.env),
-            projectId: c.req.valid("param").projectId,
-          }),
-          201,
-        );
+        const result = await createComment({
+          ...command,
+          actorUserId: actor.userId,
+          database: databaseBinding(c.env),
+          projectId: c.req.valid("param").projectId,
+        });
+        await notifyProject(c, {
+          actorUserId: actor.userId,
+          audience: "OPPOSITE_PARTY",
+          eventId: crypto.randomUUID(),
+          projectId: c.req.valid("param").projectId,
+          template: "COMMENT_CREATED",
+          workspaceId: command.workspaceId,
+        });
+        return c.json(result, 201);
       },
     )
     .get(
@@ -296,15 +454,23 @@ export function createAdminProjectRoutes() {
           throw new NotFound();
         const actor = principal(c);
         await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
-        return c.json(
-          await transitionProject({
-            action,
+        const result = await transitionProject({
+          action,
+          actorUserId: actor.userId,
+          database: databaseBinding(c.env),
+          projectId: c.req.valid("param").projectId,
+          workspaceId: command.workspaceId,
+        });
+        if (action === "complete")
+          await notifyProject(c, {
             actorUserId: actor.userId,
-            database: databaseBinding(c.env),
+            audience: "CLIENTS",
+            eventId: `${c.req.valid("param").projectId}:complete`,
             projectId: c.req.valid("param").projectId,
+            template: "PROJECT_COMPLETED",
             workspaceId: command.workspaceId,
-          }),
-        );
+          });
+        return c.json(result);
       },
     );
 }

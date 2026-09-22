@@ -89,6 +89,7 @@ describe("public proposal page", () => {
       ),
     );
 
+    await user.click(screen.getByRole("button", { name: "Prepare to decline" }));
     await user.click(screen.getByRole("button", { name: "Verify proposal_decline" }));
     await user.click(screen.getByRole("button", { name: "Decline proposal" }));
     await waitFor(() =>

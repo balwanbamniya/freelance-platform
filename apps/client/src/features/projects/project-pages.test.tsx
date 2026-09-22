@@ -142,12 +142,21 @@ describe("client project pages", () => {
             eventType: "MILESTONE_APPROVED",
             createdAt: 2,
             milestone: { id: "milestone-a", title: "Review" },
+            file: null,
           },
         ],
         nextCursor: "next",
       })
       .mockResolvedValueOnce({
-        items: [{ id: "event-a", eventType: "PROJECT_CREATED", createdAt: 1, milestone: null }],
+        items: [
+          {
+            id: "event-a",
+            eventType: "PROJECT_CREATED",
+            createdAt: 1,
+            milestone: null,
+            file: null,
+          },
+        ],
         nextCursor: null,
       });
     renderPage("/projects/project-a/activity", <ProjectActivityPage />);

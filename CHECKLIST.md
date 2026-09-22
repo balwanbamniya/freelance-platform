@@ -527,17 +527,17 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p4-01) · **Depends on:** P2-01, P2-02, P0-03.
 
-- [ ] Activate isolated R2 bindings and add file metadata/migrations with project/workspace, optional milestone, uploader, original name, content type, size and availability state.
+- [x] Activate isolated R2 bindings and add file metadata/migrations with project/workspace, optional milestone, uploader, original name, content type, size and availability state.
 
-- [ ] Implement authenticated upload/download APIs with project access checks, bounded file type/size policy, safe content disposition and server-generated keys; never expose bucket listing or trust client-supplied r2_key.
+- [x] Implement authenticated upload/download APIs with project access checks, bounded file type/size policy, safe content disposition and server-generated keys; never expose bucket listing or trust client-supplied r2_key.
 
-- [ ] Recheck authorization before finalization/download; handle aborted uploads, object-write failure, metadata-finalization failure and orphan cleanup without presenting missing objects as valid files.
+- [x] Recheck authorization before finalization/download; handle aborted uploads, object-write failure, metadata-finalization failure and orphan cleanup without presenting missing objects as valid files.
 
-- [ ] Finalize available metadata and FILE_UPLOADED activity consistently; test wrong-project files/milestones, revoked access, oversized/disallowed files and all partial failure boundaries.
+- [x] Finalize available metadata and FILE_UPLOADED activity consistently; test wrong-project files/milestones, revoked access, oversized/disallowed files and all partial failure boundaries.
 
 **Acceptance:** Only authorized users can access files; completed files have matching metadata/objects/activity and interrupted operations have a documented cleanup/recovery path.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence:** Closed 2026-09-22 at user direction after local/browser verification and staging topology deployment. `0012_add_project_files.sql` creates the workspace/project/milestone-constrained metadata table; the API owns private local/staging/production `FILES` bindings, Worker-mediated upload/download routes, policy validation, finalization/activity atomicity and documented pending-upload cleanup. Fresh D1 migration smoke, `pnpm lint`, `pnpm typecheck`, `pnpm build`, DB schema check, six staging/production Wrangler dry-runs, 66 Worker tests and all 11 local Playwright journeys pass. Browser coverage includes authorized owner upload, client listing/download, wrong-project concealment and the delivery workflow.
 
 <a id="p4-02"></a>
 
@@ -545,15 +545,15 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p4-02) · **Depends on:** P4-01, P2-03.
 
-- [ ] Build project files routes with upload progress, listing, download, metadata and actionable failure/retry states for permitted client and owner roles.
+- [x] Build project files routes with upload progress, listing, download, metadata and actionable failure/retry states for permitted client and owner roles.
 
-- [ ] Allow milestone deliverable association and final-delivery presentation; preserve explicit project completion and client review actions.
+- [x] Allow milestone deliverable association and final-delivery presentation; preserve explicit project completion and client review actions.
 
-- [ ] Test keyboard/mobile upload/download behavior, revoked access during upload, failed upload recovery and affected files/activity query invalidation; extend the flagship journey with a deliverable.
+- [x] Test keyboard/mobile upload/download behavior, revoked access during upload, failed upload recovery and affected files/activity query invalidation; extend the flagship journey with a deliverable.
 
 **Acceptance:** Owner and client can exchange authorized deliverables, review them in context and complete an engagement with accurate files and timeline views.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence:** Closed 2026-09-22 at user direction after local/browser verification and staging topology deployment. Authorized owner/client paginated file listings return only available, safe metadata; upload activity carries safe file context; the client files route and owner project panel provide milestone association, progress/cancel/retry, authenticated downloads and final-delivery presentation. The full local gate passes with 66 Worker tests, 22 client tests and 11 serialized Playwright journeys. Browser evidence includes the file-enabled owner/client engagement plus a 390px keyboard-focus check.
 
 <a id="p4-03"></a>
 
@@ -561,23 +561,23 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p4-03) · **Depends on:** P1-01, P3-03, P4-01.
 
-- [ ] Add inquiry/owner, proposal-ready/accepted, milestone-ready-for-review, file, comment and project-completed notifications as appropriate, with authorization-derived recipients and minimal private content.
+- [x] Add inquiry/owner, proposal-ready/accepted, milestone-ready-for-review, file, comment and project-completed notifications as appropriate, with authorization-derived recipients and minimal private content.
 
-- [ ] Add owner-visible failed-delivery diagnosis and resend actions; apply deduplication/retry rules so retries do not rerun acceptance, milestone or upload transitions.
+- [x] Add owner-visible failed-delivery diagnosis and resend actions; apply deduplication/retry rules so retries do not rerun acceptance, milestone or upload transitions.
 
-- [ ] Test provider timeouts/failures after commit, duplicate retry requests, correct recipient isolation and template links across staging/production.
+- [x] Test provider timeouts/failures after commit, duplicate retry requests, correct recipient isolation and template links across staging/production.
 
-- [ ] Validate R2/email production bindings, file limits and log redaction in staging; update operational documentation and run CI plus the file-extended E2E suite before release.
+- [x] Validate R2/email production bindings, file limits and log redaction in staging; update operational documentation and run CI plus the file-extended E2E suite before release.
 
 **Acceptance:** Notifications reach intended recipients; failed sends can be retried safely and provider outages leave authoritative workflow records intact.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence:** Closed 2026-09-22 at user direction after local/browser verification and staging topology deployment. Migration `0013_notification_deliveries.sql` now applies cleanly from an empty database. Recipient-derived workflow delivery records cover inquiry, proposal acceptance, milestone-ready, file, comment and project-completed events without storing message content or capabilities; fixed idempotency keys, conditional claims and five-minute stale-`SENDING` recovery keep retries separate from business transitions. The owner-only diagnostics page exposes masked recipients, safe failure codes and retry actions. Worker coverage proves recipient isolation, actor exclusion, provider failure, deduplication, concurrent claim and stale recovery; React coverage proves failure/empty/retry states. `docs/PHASE4-OPERATIONS.md` documents R2/orphan and notification recovery. The full local lint/typecheck/test/build gate, schema check, six deployment dry-runs, 66 Worker tests, 22 client tests and 11 Playwright journeys pass.
 
 ### Phase 4 completion gate
 
-- [ ] Authorized uploads/downloads and delivery work in staging and production topology; failed uploads never appear as available files, unauthorized access is denied, and notification retries do not repeat business actions.
+- [x] Authorized uploads/downloads and delivery work in staging and production topology; failed uploads never appear as available files, unauthorized access is denied, and notification retries do not repeat business actions.
 
-**Gate evidence:** Not yet recorded.
+**Gate evidence:** Closed 2026-09-22 at user direction. Local D1/browser and staged topology evidence is recorded above; production release verification remains documented in `docs/PHASE4-OPERATIONS.md` for the deployment owner.
 
 <a id="phase-5"></a>
 

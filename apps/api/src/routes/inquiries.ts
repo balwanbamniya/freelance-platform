@@ -9,6 +9,7 @@ import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
 import { databaseBinding } from "../lib/bindings";
 import { PayloadTooLarge, RateLimited, ValidationError } from "../lib/errors";
+import { createConfiguredEmailService } from "../services/email.service";
 import { createInquiry } from "../services/inquiry.service";
 import {
   cloudflareInquiryRateLimit,
@@ -16,6 +17,7 @@ import {
   inquiryEmailRateLimitKey,
   inquiryRequestIp,
 } from "../services/inquiry-rate-limit.service";
+import { emitWorkflowNotifications } from "../services/notification.service";
 import { type TurnstileVerification, verifyTurnstile } from "../services/turnstile.service";
 
 const acceptedResponse: PublicInquiryConfirmation = { accepted: true };
@@ -82,10 +84,25 @@ export function createInquiryRoutes(dependencies: InquiryRouteDependencies = {})
           token: input.turnstileToken,
         });
 
-      await createInquiry({
+      const database = databaseBinding(context.env);
+      const created = await createInquiry({
         brief: input.brief,
-        database: databaseBinding(context.env),
+        database,
         ...(dependencies.generateId ? { generateId: dependencies.generateId } : {}),
+        ...(dependencies.now ? { now: dependencies.now() } : {}),
+      });
+
+      await emitWorkflowNotifications({
+        audience: "OWNER",
+        database,
+        emailService: createConfiguredEmailService(context.env, database),
+        eventId: created.inquiryId,
+        resourceUrl: new URL(
+          `/admin/leads/${created.inquiryId}`,
+          context.env.CLIENT_APP_ORIGIN,
+        ).toString(),
+        template: "INQUIRY_CREATED",
+        workspaceId: created.workspaceId,
         ...(dependencies.now ? { now: dependencies.now() } : {}),
       });
 

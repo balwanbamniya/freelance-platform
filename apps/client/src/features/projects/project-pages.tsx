@@ -30,6 +30,7 @@ const activityLabels: Record<ActivityEventType, string> = {
   MILESTONE_READY_FOR_REVIEW: "Milestone ready for review",
   MILESTONE_CHANGES_REQUESTED: "Changes requested",
   MILESTONE_APPROVED: "Milestone approved",
+  FILE_UPLOADED: "File uploaded",
   COMMENT_CREATED: "Feedback added",
   PROJECT_COMPLETED: "Project completed",
 };
@@ -110,6 +111,8 @@ function Detail() {
       </p>
       <nav>
         <Link to="milestones">Milestones</Link>
+        {" · "}
+        <Link to="files">Files</Link>
         {" · "}
         <Link to="feedback">Feedback</Link>
         {" · "}
@@ -297,6 +300,9 @@ export function ProjectActivityPage() {
               <li key={event.id}>
                 <strong>{activityLabel(event.eventType)}</strong>
                 {event.milestone ? <span>{event.milestone.title}</span> : null}
+                {event.file ? (
+                  <Link to={`/projects/${projectId}/files`}>{event.file.originalName}</Link>
+                ) : null}
                 <time>{new Date(event.createdAt).toLocaleString()}</time>
               </li>
             ))}
