@@ -449,7 +449,6 @@ describe("project operations", () => {
     }>();
     expect(firstBody.items).toHaveLength(20);
     expect(firstBody.nextCursor).toEqual(expect.any(String));
-    expect(firstBody.items.every((item) => item.eventType !== "FILE_UPLOADED")).toBe(true);
     expect(Object.keys(firstBody.items[0] ?? {}).sort()).toEqual([
       "createdAt",
       "eventType",
@@ -461,9 +460,15 @@ describe("project operations", () => {
       request("GET", client),
       env,
     );
-    const secondBody = await second.json<{ items: { id: string }[]; nextCursor: null }>();
-    expect(secondBody.items).toHaveLength(1);
-    expect(new Set([...firstBody.items, ...secondBody.items].map((item) => item.id)).size).toBe(21);
+    const secondBody = await second.json<{
+      items: { eventType: string; id: string }[];
+      nextCursor: null;
+    }>();
+    expect(secondBody.items).toHaveLength(2);
+    expect(
+      [...firstBody.items, ...secondBody.items].some((item) => item.eventType === "FILE_UPLOADED"),
+    ).toBe(true);
+    expect(new Set([...firstBody.items, ...secondBody.items].map((item) => item.id)).size).toBe(22);
   });
 
   it("allows owner feedback and rejects a milestone from another project without an orphan event", async () => {

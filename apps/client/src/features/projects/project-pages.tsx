@@ -30,6 +30,7 @@ const activityLabels: Record<ActivityEventType, string> = {
   MILESTONE_READY_FOR_REVIEW: "Milestone ready for review",
   MILESTONE_CHANGES_REQUESTED: "Changes requested",
   MILESTONE_APPROVED: "Milestone approved",
+  FILE_UPLOADED: "File uploaded",
   COMMENT_CREATED: "Feedback added",
   PROJECT_COMPLETED: "Project completed",
 };

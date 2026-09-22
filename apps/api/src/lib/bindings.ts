@@ -7,3 +7,11 @@ export function databaseBinding(env: Cloudflare.Env) {
 
   return env.DB;
 }
+
+export function filesBinding(env: Cloudflare.Env) {
+  if (!env.FILES) {
+    throw new InternalError();
+  }
+
+  return env.FILES;
+}

@@ -7,6 +7,7 @@ export const workspaceIdQuery = z.object({ workspaceId: entityId }).strict();
 export const projectIdParam = z.object({ projectId: entityId }).strict();
 export const clientIdParam = z.object({ clientId: entityId }).strict();
 export const milestoneIdParam = z.object({ milestoneId: entityId }).strict();
+export const fileIdParam = z.object({ fileId: entityId }).strict();
 export const userIdParam = z.object({ userId: entityId }).strict();
 export const cursorQuery = z
   .object({
@@ -69,9 +70,32 @@ export const accessProvisionCommand = z
   .object({ workspaceId: entityId, name: requiredText({ maxLength: 120 }), email: normalizedEmail })
   .strict();
 
+const safeFileName = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine(
+    (value) =>
+      [...value].every(
+        (character) =>
+          character !== "/" &&
+          character !== "\\" &&
+          character.charCodeAt(0) >= 32 &&
+          character.charCodeAt(0) !== 127,
+      ),
+    "Invalid file name",
+  )
+  .transform((value) => value.normalize("NFC").trim())
+  .refine((value) => value.length > 0, "Invalid file name");
+
+export const fileUploadMetadataQuery = z
+  .object({ filename: safeFileName, milestoneId: entityId.optional() })
+  .strict();
+
 export type ClientCommand = z.output<typeof clientCommand>;
 export type ClientUpdateCommand = z.output<typeof clientUpdateCommand>;
 export type ProjectCommand = z.output<typeof projectCommand>;
 export type ProjectUpdateCommand = z.output<typeof projectUpdateCommand>;
 export type MilestoneCommand = z.output<typeof milestoneCommand>;
 export type FeedbackCommand = z.output<typeof feedbackCommand>;
+export type FileUploadMetadataQuery = z.output<typeof fileUploadMetadataQuery>;

@@ -537,7 +537,7 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 **Acceptance:** Only authorized users can access files; completed files have matching metadata/objects/activity and interrupted operations have a documented cleanup/recovery path.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Local implementation completed 2026-09-22: `0012_add_project_files.sql` creates the workspace/project/milestone-constrained metadata table; the API owns private local/staging/production `FILES` bindings, Worker-mediated upload/download routes, policy validation, finalization/activity atomicity and pending-upload cleanup/recovery instructions. `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter @clientflow/db run db:check`, `pnpm --filter @clientflow/api run deploy:dry-run`, schema/validator tests, local D1 migration smoke and 62 API Worker tests pass. The full `pnpm test` E2E package cannot launch its existing 9 browser journeys because the local Playwright Chromium executable is absent; this is an environment dependency, not a test assertion failure. P4-01 remains unchecked pending private staging/production bucket provisioning plus staging/production authorization verification.
 
 <a id="p4-02"></a>
 

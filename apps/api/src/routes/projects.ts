@@ -2,16 +2,23 @@ import {
   changeRequestCommand,
   cursorQuery,
   feedbackCommand,
+  fileIdParam,
+  fileUploadMetadataQuery,
   milestoneIdParam,
   projectIdParam,
 } from "@clientflow/validators";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
-import { databaseBinding } from "../lib/bindings";
+import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireClientProject } from "../services/auth.service";
+import {
+  attachmentContentDisposition,
+  downloadProjectFile,
+  uploadProjectFile,
+} from "../services/file.service";
 import {
   createComment,
   getProject,
@@ -89,6 +96,65 @@ export function createProjectRoutes() {
         }),
       );
     })
+    .post(
+      "/:projectId/files",
+      validator("param", parse(projectIdParam)),
+      validator("query", parse(fileUploadMetadataQuery)),
+      async (c) => {
+        const projectId = c.req.valid("param").projectId;
+        const access = await clientAccess(c, projectId);
+        const body = c.req.raw.body;
+        if (!body)
+          throw new ValidationError({
+            code: "FILE_BODY_REQUIRED",
+            message: "A file body is required.",
+          });
+        const metadata = c.req.valid("query");
+        return c.json(
+          await uploadProjectFile({
+            actorUserId: principal(c).userId,
+            body,
+            contentLength: c.req.header("Content-Length"),
+            contentType: c.req.header("Content-Type"),
+            database: databaseBinding(c.env),
+            files: filesBinding(c.env),
+            ...(metadata.milestoneId ? { milestoneId: metadata.milestoneId } : {}),
+            originalName: metadata.filename,
+            projectId,
+            reauthorize: async () => {
+              await clientAccess(c, projectId);
+            },
+            workspaceId: access.workspaceId,
+          }),
+          201,
+        );
+      },
+    )
+    .get(
+      "/:projectId/files/:fileId/download",
+      validator("param", parse(projectIdParam.merge(fileIdParam))),
+      async (c) => {
+        const params = c.req.valid("param");
+        const access = await clientAccess(c, params.projectId);
+        const { object, row } = await downloadProjectFile({
+          database: databaseBinding(c.env),
+          fileId: params.fileId,
+          files: filesBinding(c.env),
+          projectId: params.projectId,
+          reauthorize: async () => {
+            await clientAccess(c, params.projectId);
+          },
+          workspaceId: access.workspaceId,
+        });
+        return c.body(object.body, 200, {
+          "Cache-Control": "private, no-store",
+          "Content-Disposition": attachmentContentDisposition(row.original_name),
+          "Content-Length": String(row.size),
+          "Content-Type": row.content_type,
+          ETag: object.httpEtag,
+        });
+      },
+    )
     .post(
       "/:projectId/milestones/:milestoneId/:action",
       validator("param", parse(projectIdParam.merge(milestoneIdParam).passthrough())),

@@ -25,6 +25,13 @@ export {
   type NewComment,
 } from "./comments";
 export {
+  type File,
+  type FileAvailabilityState,
+  fileAvailabilityStates,
+  files,
+  type NewFile,
+} from "./files";
+export {
   type Inquiry,
   type InquiryComplexity,
   type InquiryEngagement,

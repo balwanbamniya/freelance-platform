@@ -1,0 +1,332 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../app";
+import { hashAuthToken } from "../lib/auth-tokens";
+import { NotFound } from "../lib/errors";
+import { uploadProjectFile } from "../services/file.service";
+
+const database = env.DB;
+const files = env.FILES;
+const ids = {
+  client: "40000000-0000-4000-8000-000000000001",
+  foreignMilestone: "40000000-0000-4000-8000-000000000002",
+  foreignProject: "40000000-0000-4000-8000-000000000003",
+  owner: "40000000-0000-4000-8000-000000000004",
+  project: "40000000-0000-4000-8000-000000000005",
+  user: "40000000-0000-4000-8000-000000000006",
+  workspace: "40000000-0000-4000-8000-000000000007",
+};
+const origin = "http://127.0.0.1:5174";
+
+async function reset() {
+  await database.prepare("DROP TRIGGER IF EXISTS fail_file_activity").run();
+  await database.batch([
+    database.prepare("DELETE FROM files"),
+    database.prepare("DELETE FROM milestones"),
+    database.prepare("DELETE FROM project_members"),
+    database.prepare("DELETE FROM client_users"),
+    database.prepare("DELETE FROM activity_events"),
+    database.prepare("DELETE FROM projects"),
+    database.prepare("DELETE FROM clients"),
+    database.prepare("DELETE FROM auth_sessions"),
+    database.prepare("DELETE FROM workspace_members"),
+    database.prepare("DELETE FROM workspaces"),
+    database.prepare("DELETE FROM users"),
+  ]);
+  await database.batch([
+    database
+      .prepare("INSERT INTO users (id,email,name) VALUES (?,?,?)")
+      .bind(ids.owner, "owner-files@example.test", "Owner"),
+    database
+      .prepare("INSERT INTO users (id,email,name) VALUES (?,?,?)")
+      .bind(ids.user, "client-files@example.test", "Client"),
+    database
+      .prepare("INSERT INTO workspaces (id,owner_user_id,name,slug) VALUES (?,?,?,?)")
+      .bind(ids.workspace, ids.owner, "Workspace", "file-workspace"),
+    database
+      .prepare("INSERT INTO workspace_members (workspace_id,user_id,role) VALUES (?,?,'OWNER')")
+      .bind(ids.workspace, ids.owner),
+    database
+      .prepare(
+        "INSERT INTO clients (id,workspace_id,name,primary_email,status) VALUES (?,?,?,?,'ACTIVE')",
+      )
+      .bind(ids.client, ids.workspace, "Client", "client-files@example.test"),
+    database
+      .prepare("INSERT INTO projects (id,workspace_id,client_id,name) VALUES (?,?,?,?)")
+      .bind(ids.project, ids.workspace, ids.client, "Engagement"),
+    database
+      .prepare("INSERT INTO projects (id,workspace_id,client_id,name) VALUES (?,?,?,?)")
+      .bind(ids.foreignProject, ids.workspace, ids.client, "Foreign"),
+    database
+      .prepare("INSERT INTO milestones (id,project_id,title,position) VALUES (?,?,?,0)")
+      .bind(ids.foreignMilestone, ids.foreignProject, "Foreign milestone"),
+    database
+      .prepare("INSERT INTO client_users (client_id,user_id,role) VALUES (?,?,'CLIENT')")
+      .bind(ids.client, ids.user),
+    database
+      .prepare(
+        "INSERT INTO project_members (project_id,client_id,user_id,role) VALUES (?,?,?,'CLIENT')",
+      )
+      .bind(ids.project, ids.client, ids.user),
+  ]);
+}
+
+async function cookie(userId: string) {
+  const token = `file-token-${userId}`;
+  await database
+    .prepare("INSERT INTO auth_sessions (id,user_id,token_hash,expires_at) VALUES (?,?,?,?)")
+    .bind(
+      crypto.randomUUID(),
+      userId,
+      await hashAuthToken(token, env.AUTH_TOKEN_SECRET),
+      4_000_000_000_000,
+    )
+    .run();
+  return `clientflow_session=${token}`;
+}
+
+function uploadRequest(cookieValue: string, bytes: Uint8Array, type = "application/pdf") {
+  return {
+    method: "POST",
+    headers: {
+      "Content-Length": String(bytes.byteLength),
+      "Content-Type": type,
+      Cookie: cookieValue,
+      Origin: origin,
+    },
+    body: bytes.buffer as ArrayBuffer,
+  } satisfies RequestInit;
+}
+
+beforeEach(reset);
+
+describe("project files", () => {
+  it("creates matching owner metadata, object, activity, and a client-safe download", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    const bytes = new TextEncoder().encode("synthetic pdf");
+    const uploaded = await app.request(
+      `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=proposal.pdf`,
+      uploadRequest(owner, bytes),
+      env,
+    );
+    expect(uploaded.status).toBe(201);
+    const file = await uploaded.json<{ id: string; size: number; originalName: string }>();
+    expect(file).toMatchObject({ originalName: "proposal.pdf", size: bytes.byteLength });
+    const row = await database
+      .prepare("SELECT r2_key, availability_state FROM files WHERE id=?")
+      .bind(file.id)
+      .first<{ r2_key: string; availability_state: string }>();
+    expect(row).toEqual(expect.objectContaining({ availability_state: "AVAILABLE" }));
+    expect(await files.get(row?.r2_key ?? "missing")).not.toBeNull();
+    expect(
+      await database
+        .prepare(
+          "SELECT count(*) AS count FROM activity_events WHERE project_id=? AND event_type='FILE_UPLOADED'",
+        )
+        .bind(ids.project)
+        .first(),
+    ).toEqual({ count: 1 });
+
+    const download = await app.request(
+      `/api/projects/${ids.project}/files/${file.id}/download`,
+      { headers: { Cookie: client, Origin: origin } },
+      env,
+    );
+    expect(download.status).toBe(200);
+    expect(download.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(download.headers.get("Content-Disposition")).toContain("attachment");
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
+
+    const clientUpload = await app.request(
+      `/api/projects/${ids.project}/files?filename=client-note.pdf`,
+      uploadRequest(client, new Uint8Array([7, 8])),
+      env,
+    );
+    expect(clientUpload.status).toBe(201);
+    expect(
+      await database
+        .prepare(
+          "SELECT count(*) AS count FROM activity_events WHERE project_id=? AND event_type='FILE_UPLOADED'",
+        )
+        .bind(ids.project)
+        .first(),
+    ).toEqual({ count: 2 });
+  });
+
+  it("rejects invalid inputs and foreign milestone/file access without writing an available file", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    const bytes = new Uint8Array([1]);
+    expect(
+      (
+        await app.request(
+          `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=bad.svg`,
+          uploadRequest(owner, bytes, "image/svg+xml"),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(
+          `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=../../unsafe.pdf`,
+          uploadRequest(owner, bytes),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(
+          `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=large.pdf`,
+          {
+            ...uploadRequest(owner, bytes),
+            headers: {
+              "Content-Length": String(25 * 1024 * 1024 + 1),
+              "Content-Type": "application/pdf",
+              Cookie: owner,
+              Origin: origin,
+            },
+          },
+          env,
+        )
+      ).status,
+    ).toBe(413);
+    expect(
+      (
+        await app.request(
+          `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=foreign.pdf&milestoneId=${ids.foreignMilestone}`,
+          uploadRequest(owner, bytes),
+          env,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await app.request(
+          `/api/projects/${ids.foreignProject}/files/40000000-0000-4000-8000-000000000010/download`,
+          { headers: { Cookie: client, Origin: origin } },
+          env,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      await database
+        .prepare("SELECT count(*) AS count FROM files WHERE availability_state='AVAILABLE'")
+        .first(),
+    ).toEqual({ count: 0 });
+  });
+
+  it("removes an object and pending metadata if atomic activity finalization fails", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    await database
+      .prepare(
+        "CREATE TRIGGER fail_file_activity BEFORE INSERT ON activity_events WHEN NEW.event_type='FILE_UPLOADED' BEGIN SELECT RAISE(FAIL, 'synthetic'); END",
+      )
+      .run();
+    const response = await app.request(
+      `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=broken.pdf`,
+      uploadRequest(owner, new Uint8Array([1, 2])),
+      env,
+    );
+    expect(response.status).toBe(500);
+    expect(await database.prepare("SELECT count(*) AS count FROM files").first()).toEqual({
+      count: 0,
+    });
+    expect(
+      await database
+        .prepare("SELECT count(*) AS count FROM activity_events WHERE event_type='FILE_UPLOADED'")
+        .first(),
+    ).toEqual({ count: 0 });
+  });
+
+  it("cleans up when live authorization is lost after the R2 write", async () => {
+    const writes: string[] = [];
+    const deletes: string[] = [];
+    const wrappedBucket = {
+      ...files,
+      async put(key: string, value: ReadableStream<Uint8Array>, options?: R2PutOptions) {
+        writes.push(key);
+        void value;
+        void options;
+        return { key, size: 1 } as R2Object;
+      },
+      async delete(key: string | string[]) {
+        deletes.push(...(Array.isArray(key) ? key : [key]));
+      },
+    } as R2Bucket;
+    await expect(
+      uploadProjectFile({
+        actorUserId: ids.user,
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array([1]));
+            controller.close();
+          },
+        }),
+        contentLength: "1",
+        contentType: "application/pdf",
+        database,
+        files: wrappedBucket,
+        originalName: "revoked.pdf",
+        projectId: ids.project,
+        reauthorize: async () => {
+          await database
+            .prepare("UPDATE project_members SET revoked_at=? WHERE project_id=? AND user_id=?")
+            .bind(Date.now(), ids.project, ids.user)
+            .run();
+          throw new NotFound();
+        },
+        workspaceId: ids.workspace,
+      }),
+    ).rejects.toBeInstanceOf(NotFound);
+    expect(writes).toHaveLength(1);
+    expect(deletes).toEqual(writes);
+    expect(await database.prepare("SELECT count(*) AS count FROM files").first()).toEqual({
+      count: 0,
+    });
+  });
+
+  it("conceals a missing object and revoked download access", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    const uploaded = await app.request(
+      `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=missing.pdf`,
+      uploadRequest(owner, new Uint8Array([1])),
+      env,
+    );
+    const file = await uploaded.json<{ id: string }>();
+    const row = await database
+      .prepare("SELECT r2_key FROM files WHERE id=?")
+      .bind(file.id)
+      .first<{ r2_key: string }>();
+    await files.delete(row?.r2_key ?? "missing");
+    expect(
+      (
+        await app.request(
+          `/api/projects/${ids.project}/files/${file.id}/download`,
+          { headers: { Cookie: client, Origin: origin } },
+          env,
+        )
+      ).status,
+    ).toBe(404);
+    await database
+      .prepare("UPDATE project_members SET revoked_at=? WHERE project_id=? AND user_id=?")
+      .bind(Date.now(), ids.project, ids.user)
+      .run();
+    expect(
+      (
+        await app.request(
+          `/api/projects/${ids.project}/files/${file.id}/download`,
+          { headers: { Cookie: client, Origin: origin } },
+          env,
+        )
+      ).status,
+    ).toBe(401);
+  });
+});

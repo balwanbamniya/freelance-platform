@@ -61,8 +61,9 @@ Do not add `--remote` to local commands.
 Bindings and secrets belong only to `apps/api`:
 
 - `DB` is the D1 binding.
-- `FILES` will be the private R2 binding when file workflows ship; R2 is currently disabled and no
-  bucket is part of this foundation.
+- `FILES` is the private R2 binding used only by the API Worker. The configured
+  `clientflow-files-local`, `clientflow-files-staging`, and `clientflow-files-production` buckets
+  must remain private; do not add a public domain, an r2.dev URL, or a frontend binding.
 - `AUTH_TOKEN_SECRET`, `RESEND_API_KEY` and `TURNSTILE_SECRET_KEY` are required API-only secrets. The
   domain service remains provider-neutral; Resend is the production HTTP adapter. Turnstile is
   verified only by the API through Siteverify.
@@ -184,6 +185,21 @@ previous bookmark returned by a restore so the restore itself can be undone.
 3. Keep `DB` bindings in `apps/api/wrangler.jsonc`; never bind D1 directly to either frontend.
 4. Apply reviewed migrations to staging, deploy the API, then deploy both SPAs and run smoke tests.
 5. Capture the production recovery point, apply production migrations, deploy the API, and then deploy compatible frontends.
-6. When files ship, enable R2, create separate staging and production private buckets, and add only the API `FILES` bindings.
+6. Before a P4 deployment, create the separate private `clientflow-files-staging` and
+   `clientflow-files-production` buckets in the target account, then verify that the API-only
+   `FILES` binding resolves in each environment. Never enable public access or bucket listing for
+   browser clients.
+
+## P4 file recovery
+
+Uploads create a D1 `PENDING_UPLOAD` record before writing a generated R2 key. Only the atomic
+`AVAILABLE` transition plus `FILE_UPLOADED` activity makes a file downloadable. A failed write,
+aborted request, authorization loss, or failed finalization immediately attempts to delete the
+generated object and remove its pending metadata.
+
+If that delete attempt fails, the pending record remains intentionally hidden from all API reads.
+An operator may query only bounded stale `PENDING_UPLOAD` rows from D1, delete each exact generated
+key with an authenticated Wrangler R2 command, and then remove the matching D1 row. Do not list the
+bucket, do not expose keys to a browser, and do not mark a pending row available during recovery.
 
 Do not commit `.dev.vars`, `.env` files, secrets, database exports, proposal tokens, or bucket object listings. Wrangler state and generated build output are already ignored.

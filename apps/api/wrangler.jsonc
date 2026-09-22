@@ -31,6 +31,12 @@
       "migrations_dir": "../../migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "clientflow-files-production"
+    }
+  ],
   "ratelimits": [
     {
       "name": "AUTH_EMAIL_RATE_LIMIT",
@@ -139,6 +145,12 @@
           "migrations_dir": "../../migrations",
           "remote": false
         }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "FILES",
+          "bucket_name": "clientflow-files-local"
+        }
       ]
     },
     "staging": {
@@ -201,6 +213,12 @@
           "database_id": "d176bad1-5f1a-42d5-b28d-ebd5c8a02c04",
           "migrations_dir": "../../migrations",
           "remote": false
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "FILES",
+          "bucket_name": "clientflow-files-staging"
         }
       ]
     }
