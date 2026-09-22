@@ -24,6 +24,7 @@ export function ProposalPage() {
   const [declineTurnstileToken, setDeclineTurnstileToken] = useState<string>();
   const [changesReset, setChangesReset] = useState(0);
   const [declineReset, setDeclineReset] = useState(0);
+  const [declineReady, setDeclineReady] = useState(false);
   const [acceptTurnstileToken, setAcceptTurnstileToken] = useState<string>();
   const [acceptReset, setAcceptReset] = useState(0);
   const changes = useMutation({
@@ -119,26 +120,36 @@ export function ProposalPage() {
         required
         value={note}
       />
-      <TurnstileWidget
-        action="proposal_request_changes"
-        onToken={setChangesTurnstileToken}
-        resetSignal={changesReset}
-      />
+      {note.trim() ? (
+        <TurnstileWidget
+          action="proposal_request_changes"
+          onToken={setChangesTurnstileToken}
+          resetSignal={changesReset}
+        />
+      ) : null}
       <Button disabled={!valid || changes.isPending} onClick={() => changes.mutate()}>
         {changes.isPending ? "Sending…" : "Request changes"}
       </Button>
-      <TurnstileWidget
-        action="proposal_decline"
-        onToken={setDeclineTurnstileToken}
-        resetSignal={declineReset}
-      />
-      <Button
-        disabled={!declineTurnstileToken || decline.isPending}
-        onClick={() => decline.mutate()}
-        variant="outline"
-      >
-        Decline proposal
-      </Button>
+      {declineReady ? (
+        <>
+          <TurnstileWidget
+            action="proposal_decline"
+            onToken={setDeclineTurnstileToken}
+            resetSignal={declineReset}
+          />
+          <Button
+            disabled={!declineTurnstileToken || decline.isPending}
+            onClick={() => decline.mutate()}
+            variant="outline"
+          >
+            Decline proposal
+          </Button>
+        </>
+      ) : (
+        <Button onClick={() => setDeclineReady(true)} variant="outline">
+          Prepare to decline
+        </Button>
+      )}
       {changes.error || decline.error || accept.error ? (
         <p role="alert">{(changes.error ?? decline.error ?? accept.error)?.message}</p>
       ) : null}

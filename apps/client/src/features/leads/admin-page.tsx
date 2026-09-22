@@ -17,6 +17,9 @@ export function AdminPage() {
         <Link className="primary-link" to="/admin/proposals">
           Prepare proposals
         </Link>
+        <Link className="primary-link" to="/admin/notifications">
+          Review notification deliveries
+        </Link>
         {session.data?.authenticated ? (
           <ClientAccessForm workspaceId={session.data.workspaces[0]?.id ?? ""} />
         ) : null}

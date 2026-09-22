@@ -9,6 +9,7 @@ import { AdminPage } from "../features/leads/admin-page";
 import { LeadDetailPage } from "../features/leads/lead-detail-page";
 import { LeadListPage } from "../features/leads/lead-list-page";
 import { NotFoundPage } from "../features/not-found/not-found-page";
+import { NotificationPage } from "../features/notifications/notification-page";
 import {
   OwnerClientDetailPage,
   OwnerClientsPage,
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
       { path: "admin/leads/:leadId", Component: LeadDetailPage },
       { path: "admin/proposals", Component: ProposalListPage },
       { path: "admin/proposals/:proposalId", Component: ProposalDetailPage },
+      { path: "admin/notifications", Component: NotificationPage },
       { path: "admin/clients", Component: OwnerClientsPage },
       { path: "admin/clients/:clientId", Component: OwnerClientDetailPage },
       { path: "admin/projects", Component: OwnerProjectsPage },

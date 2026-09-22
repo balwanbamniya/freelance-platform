@@ -10,6 +10,7 @@ test.skip(
 test("owner and client complete a revision, approval, delivery, and completion journey", async ({
   browser,
 }) => {
+  test.setTimeout(60_000);
   const ownerContext = await browser.newContext();
   const clientContext = await browser.newContext();
   await ownerContext.addCookies([
@@ -74,6 +75,7 @@ test("owner and client complete a revision, approval, delivery, and completion j
 
   await owner.reload();
   await owner.getByRole("button", { name: "Ready for review" }).click();
+  await expect(owner.getByText(/Design review · READY_FOR_REVIEW/)).toBeVisible();
   await client.reload();
   await client.getByRole("button", { name: "Approve" }).click();
   await expect(client.getByText("APPROVED", { exact: true })).toBeVisible();
@@ -97,6 +99,16 @@ test("owner and client complete a revision, approval, delivery, and completion j
   await owner.getByRole("button", { name: "Complete project" }).click();
   await expect(owner.getByText(/COMPLETED · 100% complete/)).toBeVisible();
 
+  await client.goto(`${targets.client}/projects/${projectId}/feedback`);
+  await client.getByLabel("Add feedback").fill("The final handoff file is ready to archive.");
+  await Promise.all([
+    client.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/comments"),
+    ),
+    client.getByRole("button", { name: "Send feedback" }).click(),
+  ]);
+  await expect(client.getByText("The final handoff file is ready to archive.")).toBeVisible();
+
   await client.goto(`${targets.client}/projects/${projectId}/activity`);
   await expect(client.getByText("Project completed")).toBeVisible();
   await expect(client.getByText("Milestone approved")).toBeVisible();
@@ -109,6 +121,11 @@ test("owner and client complete a revision, approval, delivery, and completion j
     { api: targets.api, projectId: phase2Ids.foreignProject },
   );
   expect(foreignStatus).toBe(404);
+
+  await owner.goto(`${targets.client}/admin/notifications`);
+  await expect(owner.getByRole("heading", { name: "FILE UPLOADED" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "COMMENT CREATED" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "PROJECT COMPLETED" })).toBeVisible();
 
   await ownerContext.close();
   await clientContext.close();

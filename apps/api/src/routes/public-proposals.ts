@@ -11,6 +11,7 @@ import type { AppEnv } from "../env";
 import { databaseBinding } from "../lib/bindings";
 import { PayloadTooLarge, RateLimited, ValidationError } from "../lib/errors";
 import { createConfiguredEmailService, type EmailService } from "../services/email.service";
+import { emitWorkflowNotifications } from "../services/notification.service";
 import {
   acceptPublicProposal,
   declinePublicProposal,
@@ -108,6 +109,25 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
           proposalId: result.proposalId,
           secret: context.env.AUTH_TOKEN_SECRET,
         });
+        const project = await database
+          .prepare("SELECT workspace_id FROM projects WHERE id=?")
+          .bind(result.projectId)
+          .first<{ workspace_id: string }>();
+        if (project)
+          await emitWorkflowNotifications({
+            audience: "OWNER",
+            database,
+            emailService:
+              dependencies.emailService ?? createConfiguredEmailService(context.env, database),
+            eventId: result.proposalId,
+            projectId: result.projectId,
+            resourceUrl: new URL(
+              `/admin/projects/${result.projectId}`,
+              context.env.CLIENT_APP_ORIGIN,
+            ).toString(),
+            template: "PROPOSAL_ACCEPTED",
+            workspaceId: project.workspace_id,
+          });
         context.header("Cache-Control", "private, no-store");
         return context.json({ ...result, onboarding });
       },

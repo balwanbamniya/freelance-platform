@@ -57,6 +57,12 @@ export {
   type NewMilestone,
 } from "./milestones";
 export {
+  type NotificationDelivery,
+  notificationDeliveries,
+  notificationDeliveryStates,
+  notificationTemplates,
+} from "./notification-deliveries";
+export {
   type NewProjectMember,
   type ProjectMember,
   type ProjectMemberRole,
@@ -95,12 +101,6 @@ export {
   proposals,
 } from "./proposals";
 export { type NewUser, type User, users } from "./users";
-export {
-  type NotificationDelivery,
-  notificationDeliveries,
-  notificationDeliveryStates,
-  notificationTemplates,
-} from "./notification-deliveries";
 export {
   type NewWorkspaceMember,
   type WorkspaceMember,

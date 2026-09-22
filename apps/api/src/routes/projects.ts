@@ -14,12 +14,14 @@ import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireClientProject } from "../services/auth.service";
+import { createConfiguredEmailService } from "../services/email.service";
 import {
   attachmentContentDisposition,
   downloadProjectFile,
   listProjectFiles,
   uploadProjectFile,
 } from "../services/file.service";
+import { emitWorkflowNotifications } from "../services/notification.service";
 import {
   createComment,
   getProject,
@@ -130,24 +132,34 @@ export function createProjectRoutes() {
             message: "A file body is required.",
           });
         const metadata = c.req.valid("query");
-        return c.json(
-          await uploadProjectFile({
-            actorUserId: principal(c).userId,
-            body,
-            contentLength: c.req.header("Content-Length"),
-            contentType: c.req.header("Content-Type"),
-            database: databaseBinding(c.env),
-            files: filesBinding(c.env),
-            ...(metadata.milestoneId ? { milestoneId: metadata.milestoneId } : {}),
-            originalName: metadata.filename,
-            projectId,
-            reauthorize: async () => {
-              await clientAccess(c, projectId);
-            },
-            workspaceId: access.workspaceId,
-          }),
-          201,
-        );
+        const actor = principal(c);
+        const uploaded = await uploadProjectFile({
+          actorUserId: actor.userId,
+          body,
+          contentLength: c.req.header("Content-Length"),
+          contentType: c.req.header("Content-Type"),
+          database: databaseBinding(c.env),
+          files: filesBinding(c.env),
+          ...(metadata.milestoneId ? { milestoneId: metadata.milestoneId } : {}),
+          originalName: metadata.filename,
+          projectId,
+          reauthorize: async () => {
+            await clientAccess(c, projectId);
+          },
+          workspaceId: access.workspaceId,
+        });
+        await emitWorkflowNotifications({
+          actorUserId: actor.userId,
+          audience: "OPPOSITE_PARTY",
+          database: databaseBinding(c.env),
+          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+          eventId: uploaded.id,
+          projectId,
+          resourceUrl: new URL(`/admin/projects/${projectId}`, c.env.CLIENT_APP_ORIGIN).toString(),
+          template: "FILE_UPLOADED",
+          workspaceId: access.workspaceId,
+        });
+        return c.json(uploaded, 201);
       },
     )
     .get(
@@ -228,16 +240,26 @@ export function createProjectRoutes() {
       async (c) => {
         const projectId = c.req.valid("param").projectId;
         const access = await clientAccess(c, projectId);
-        return c.json(
-          await createComment({
-            ...c.req.valid("json"),
-            actorUserId: principal(c).userId,
-            database: databaseBinding(c.env),
-            projectId,
-            workspaceId: access.workspaceId,
-          }),
-          201,
-        );
+        const actor = principal(c);
+        const result = await createComment({
+          ...c.req.valid("json"),
+          actorUserId: actor.userId,
+          database: databaseBinding(c.env),
+          projectId,
+          workspaceId: access.workspaceId,
+        });
+        await emitWorkflowNotifications({
+          actorUserId: actor.userId,
+          audience: "OPPOSITE_PARTY",
+          database: databaseBinding(c.env),
+          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+          eventId: crypto.randomUUID(),
+          projectId,
+          resourceUrl: new URL(`/admin/projects/${projectId}`, c.env.CLIENT_APP_ORIGIN).toString(),
+          template: "COMMENT_CREATED",
+          workspaceId: access.workspaceId,
+        });
+        return c.json(result, 201);
       },
     )
     .get(

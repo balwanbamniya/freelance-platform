@@ -24,6 +24,19 @@ export interface EmailService {
 
 export type SentEmail = MagicLinkMessage & { template: "magic-link" };
 
+const notificationCopy: Record<string, { subject: string; text: string }> = {
+  INQUIRY_CREATED: { subject: "New project inquiry", text: "A new inquiry is ready to review." },
+  PROPOSAL_READY: { subject: "Proposal ready", text: "Your proposal is ready to review." },
+  PROPOSAL_ACCEPTED: { subject: "Proposal accepted", text: "A proposal was accepted." },
+  MILESTONE_READY: {
+    subject: "Milestone ready for review",
+    text: "A project milestone is ready for review.",
+  },
+  FILE_UPLOADED: { subject: "New project file", text: "A project file is ready." },
+  COMMENT_CREATED: { subject: "New project comment", text: "A project comment is ready." },
+  PROJECT_COMPLETED: { subject: "Project completed", text: "A project was completed." },
+};
+
 export function createTestEmailService() {
   const messages: SentEmail[] = [];
   const proposalMessages: (ProposalReadyMessage & { template: "proposal-ready" })[] = [];
@@ -61,6 +74,10 @@ function escapeHtml(value: string) {
 
 export function createResendEmailService(env: Cloudflare.Env): EmailService {
   async function sendNotification(message: NotificationMessage) {
+    const copy = notificationCopy[message.template] ?? {
+      subject: "ClientFlow update",
+      text: "A project update is ready.",
+    };
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       signal: AbortSignal.timeout(5_000),
@@ -73,9 +90,9 @@ export function createResendEmailService(env: Cloudflare.Env): EmailService {
       body: JSON.stringify({
         from: env.EMAIL_FROM,
         to: [message.recipient],
-        subject: "ClientFlow update",
-        text: `A project update is ready: ${message.resourcePath}`,
-        html: `<p>A ClientFlow update is ready.</p><p><a href="${escapeHtml(message.resourcePath)}">View update</a></p>`,
+        subject: copy.subject,
+        text: `${copy.text}\n\n${message.resourcePath}`,
+        html: `<p>${copy.text}</p><p><a href="${escapeHtml(message.resourcePath)}">View update</a></p>`,
       }),
     });
     if (!response.ok) {
