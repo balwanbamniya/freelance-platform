@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app";
 import { hashAuthToken } from "../lib/auth-tokens";
+import { RateLimited } from "../lib/errors";
 import { listProjects } from "../services/project.service";
 
 const database =
@@ -135,6 +136,39 @@ function request(method: string, auth: string, body?: unknown): RequestInit {
 beforeEach(reset);
 
 describe("project operations", () => {
+  it("conceals wrong-origin comments and leaves no comment, activity, or delivery after throttling", async () => {
+    const client = await cookie(ids.user);
+    const path = `/api/projects/${ids.project}/comments`;
+    const command = { content: "Synthetic review note." };
+    const app = createApp({
+      writeRateLimit: async () => {
+        throw new RateLimited();
+      },
+    });
+    expect(
+      (
+        await app.request(
+          path,
+          {
+            method: "POST",
+            headers: { Cookie: client, "Content-Type": "application/json" },
+            body: JSON.stringify(command),
+          },
+          env,
+        )
+      ).status,
+    ).toBe(403);
+    expect((await app.request(path, request("POST", client, command), env)).status).toBe(429);
+    const rows = await Promise.all([
+      database.prepare("SELECT count(*) AS count FROM comments").first<{ count: number }>(),
+      database.prepare("SELECT count(*) AS count FROM activity_events").first<{ count: number }>(),
+      database
+        .prepare("SELECT count(*) AS count FROM notification_deliveries")
+        .first<{ count: number }>(),
+    ]);
+    expect(rows.map((row) => row?.count)).toEqual([0, 0, 0]);
+  });
+
   it("scopes owner summaries and filtered collections to the requested workspace", async () => {
     const app = createApp();
     const owner = await cookie(ids.owner);

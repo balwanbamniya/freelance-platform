@@ -6,6 +6,8 @@ Proposal capture, conversion retry and Phase 3 release controls are documented i
 [`docs/PHASE3-OPERATIONS.md`](docs/PHASE3-OPERATIONS.md).
 Owner collection, summary, and activity semantics plus the P5-02 release state are documented in
 [`docs/PHASE5-OWNER-DISCOVERY.md`](docs/PHASE5-OWNER-DISCOVERY.md).
+P5-03 accessibility, performance, and abuse evidence is documented in
+[`docs/PHASE5-HARDENING.md`](docs/PHASE5-HARDENING.md).
 
 ## Product choices
 
@@ -74,6 +76,9 @@ Bindings and secrets belong only to `apps/api`:
   authentication rate-limit bindings. `INQUIRY_EMAIL_RATE_LIMIT` and `INQUIRY_IP_RATE_LIMIT` protect
   public lead writes. Their counters are location-scoped, not billing/accounting primitives;
   Turnstile, bounded bodies and strict validation remain independent abuse controls.
+- `UPLOAD_{USER,IP}_RATE_LIMIT` and `COMMENT_{USER,IP}_RATE_LIMIT` are separate 60-second
+  authenticated-write namespaces (uploads 10/user and 30/IP; comments 30/user and 60/IP).
+  A missing binding denies the write. The public read-only demo has no write bindings.
 
 `APP_ORIGINS`, `TURNSTILE_HOSTNAMES`, `VITE_API_URL` and `VITE_TURNSTILE_SITE_KEY` are public
 configuration.
@@ -103,6 +108,9 @@ configuration. Local and production use `SameSite=Lax`; the separate `workers.de
 require `SameSite=None; Secure`. Every cookie is HttpOnly, host-only (no `Domain`) and restricted to
 `Path=/`. Every auth route requires the exact client origin, so the separately allowed start origin
 cannot request, verify, inspect or terminate sessions.
+Every business write, including streamed file uploads, must send the exact configured `Origin`:
+`START_APP_ORIGIN` for inquiry/proposal operations and `CLIENT_APP_ORIGIN` for authenticated writes.
+Missing or foreign origins are rejected before D1, R2, or notification work.
 
 ## Deployment
 

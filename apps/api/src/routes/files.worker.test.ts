@@ -2,8 +2,9 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app";
 import { hashAuthToken } from "../lib/auth-tokens";
-import { NotFound } from "../lib/errors";
-import { uploadProjectFile } from "../services/file.service";
+import { NotFound, RateLimited } from "../lib/errors";
+import { listProjectFiles, uploadProjectFile } from "../services/file.service";
+import { listActivity } from "../services/project.service";
 
 const database = env.DB;
 const files = env.FILES;
@@ -101,6 +102,136 @@ function uploadRequest(cookieValue: string, bytes: Uint8Array, type = "applicati
 beforeEach(reset);
 
 describe("project files", () => {
+  it("keeps file and timeline statements constant across page sizes with indexed plans", async () => {
+    for (const number of [1, 2, 3]) {
+      await database
+        .prepare(
+          "INSERT INTO files (id,workspace_id,project_id,uploaded_by_user_id,r2_key,original_name,content_type,size,availability_state,created_at) VALUES (?,?,?,?,?,?,?,?,'AVAILABLE',?)",
+        )
+        .bind(
+          `measured-file-${number}`,
+          ids.workspace,
+          ids.project,
+          ids.owner,
+          `measured-key-${number}`,
+          `synthetic-${number}.pdf`,
+          "application/pdf",
+          8,
+          number,
+        )
+        .run();
+      await database
+        .prepare(
+          "INSERT INTO activity_events (id,workspace_id,project_id,actor_user_id,actor_type,event_type,metadata_json,created_at) VALUES (?,?,?,?,'AUTHENTICATED','FILE_UPLOADED','{}',?)",
+        )
+        .bind(`measured-event-${number}`, ids.workspace, ids.project, ids.owner, number)
+        .run();
+    }
+    for (const limit of [1, 100]) {
+      let statements = 0;
+      const tracked = {
+        prepare(query: string) {
+          statements += 1;
+          return database.prepare(query);
+        },
+      } as D1Database;
+      const page = await listProjectFiles({
+        database: tracked,
+        projectId: ids.project,
+        workspaceId: ids.workspace,
+        limit,
+      });
+      expect(page.items).toHaveLength(Math.min(limit, 3));
+      expect(statements).toBe(1);
+      statements = 0;
+      const activity = await listActivity({
+        database: tracked,
+        projectId: ids.project,
+        workspaceId: ids.workspace,
+        limit,
+      });
+      expect(activity.items).toHaveLength(Math.min(limit, 3));
+      expect(statements).toBe(2);
+    }
+    const filePlan = await database
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT id FROM files WHERE workspace_id=? AND project_id=? AND availability_state='AVAILABLE' ORDER BY created_at DESC,id DESC LIMIT 20",
+      )
+      .bind(ids.workspace, ids.project)
+      .all<{ detail: string }>();
+    const activityPlan = await database
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT id FROM activity_events WHERE project_id=? ORDER BY created_at DESC,id DESC LIMIT 20",
+      )
+      .bind(ids.project)
+      .all<{ detail: string }>();
+    expect(filePlan.results.map((row) => row.detail).join(" ")).toContain(
+      "files_project_availability_created_at_idx",
+    );
+    expect(activityPlan.results.map((row) => row.detail).join(" ")).toContain(
+      "activity_events_project_created_at_id_idx",
+    );
+  });
+
+  it("rejects absent or foreign write origins before R2 or D1 changes", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const payload = uploadRequest(owner, new TextEncoder().encode("synthetic"));
+    const path = `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=safe.pdf`;
+    const before = await files.list({
+      prefix: `workspaces/${ids.workspace}/projects/${ids.project}/`,
+    });
+    for (const forbiddenOrigin of [
+      undefined,
+      "https://foreign.example.test",
+      "http://127.0.0.1:5173",
+    ]) {
+      const headers = { ...payload.headers };
+      if (forbiddenOrigin) headers.Origin = forbiddenOrigin;
+      else delete (headers as { Origin?: string }).Origin;
+      const response = await app.request(path, { ...payload, headers }, env);
+      expect(response.status).toBe(403);
+    }
+    const stored = await database
+      .prepare("SELECT count(*) AS count FROM files")
+      .first<{ count: number }>();
+    const after = await files.list({
+      prefix: `workspaces/${ids.workspace}/projects/${ids.project}/`,
+    });
+    expect(stored?.count).toBe(0);
+    expect(after.objects.length).toBe(before.objects.length);
+  });
+
+  it("rejects throttled uploads before R2, activity, or notification work", async () => {
+    const owner = await cookie(ids.owner);
+    const before = await files.list({
+      prefix: `workspaces/${ids.workspace}/projects/${ids.project}/`,
+    });
+    const app = createApp({
+      writeRateLimit: async () => {
+        throw new RateLimited();
+      },
+    });
+    const response = await app.request(
+      `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=safe.pdf`,
+      uploadRequest(owner, new TextEncoder().encode("synthetic")),
+      env,
+    );
+    expect(response.status).toBe(429);
+    const rows = await Promise.all([
+      database.prepare("SELECT count(*) AS count FROM files").first<{ count: number }>(),
+      database.prepare("SELECT count(*) AS count FROM activity_events").first<{ count: number }>(),
+      database
+        .prepare("SELECT count(*) AS count FROM notification_deliveries")
+        .first<{ count: number }>(),
+    ]);
+    expect(rows.map((row) => row?.count)).toEqual([0, 0, 0]);
+    const after = await files.list({
+      prefix: `workspaces/${ids.workspace}/projects/${ids.project}/`,
+    });
+    expect(after.objects.length).toBe(before.objects.length);
+  });
+
   it("lists only available, safe file metadata for the authorized project", async () => {
     const app = createApp();
     const owner = await cookie(ids.owner);

@@ -13,6 +13,7 @@
     "capture:demo": "node scripts/capture-demo-screenshots.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@clientflow/config": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:"

@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { requestContext } from "./middleware/request-context";
 import { requestLogging } from "./middleware/request-logging";
 import { securityHeaders } from "./middleware/security-headers";
+import { requireWriteOrigin } from "./middleware/write-origin";
 import {
   type AdminClientAccessRouteDependencies,
   createAdminClientAccessRoutes,
@@ -25,6 +26,7 @@ import {
   type PublicProposalRouteDependencies,
 } from "./routes/public-proposals";
 import { systemRoutes } from "./routes/system";
+import type { WriteRateLimit } from "./services/write-rate-limit.service";
 
 export type AppDependencies = AuthRouteDependencies & {
   adminClientAccess?: AdminClientAccessRouteDependencies;
@@ -32,6 +34,7 @@ export type AppDependencies = AuthRouteDependencies & {
   adminProposals?: AdminProposalRouteDependencies;
   inquiry?: InquiryRouteDependencies;
   publicProposals?: PublicProposalRouteDependencies;
+  writeRateLimit?: WriteRateLimit;
 };
 
 export function createApp(dependencies: AppDependencies = {}) {
@@ -42,6 +45,7 @@ export function createApp(dependencies: AppDependencies = {}) {
   compositionRoot.use("*", requestLogging);
   compositionRoot.use("*", apiCors);
   compositionRoot.use("*", demoReadOnly);
+  compositionRoot.use("*", requireWriteOrigin);
   compositionRoot.onError(errorHandler);
   compositionRoot.notFound(notFoundHandler);
 
@@ -56,8 +60,8 @@ export function createApp(dependencies: AppDependencies = {}) {
     .route("/api/admin/leads", createAdminLeadRoutes(dependencies.adminLeads))
     .route("/api/admin/proposals", createAdminProposalRoutes(dependencies.adminProposals))
     .route("/api/public/proposals", createPublicProposalRoutes(dependencies.publicProposals))
-    .route("/api/admin", createAdminProjectRoutes())
-    .route("/api/projects", createProjectRoutes())
+    .route("/api/admin", createAdminProjectRoutes(dependencies.writeRateLimit))
+    .route("/api/projects", createProjectRoutes(dependencies.writeRateLimit))
     .route("/api/inquiries", createInquiryRoutes(dependencies.inquiry));
 }
 

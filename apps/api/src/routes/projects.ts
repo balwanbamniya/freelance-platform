@@ -31,6 +31,7 @@ import {
   listMilestones,
   transitionMilestone,
 } from "../services/project.service";
+import { enforceWriteRateLimit, type WriteRateLimit } from "../services/write-rate-limit.service";
 
 const parse =
   <T>(schema: {
@@ -60,7 +61,7 @@ async function clientAccess(
   return access;
 }
 
-export function createProjectRoutes() {
+export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWriteRateLimit) {
   return new Hono<AppEnv>()
     .use("*", sessionAuthentication, requireAuthenticated)
     .get("/", validator("query", parse(cursorQuery)), async (c) => {
@@ -90,12 +91,12 @@ export function createProjectRoutes() {
     })
     .get("/:projectId/milestones", validator("param", parse(projectIdParam)), async (c) => {
       const projectId = c.req.valid("param").projectId;
-      await clientAccess(c, projectId);
+      const access = await clientAccess(c, projectId);
       return c.json(
         await listMilestones({
           database: databaseBinding(c.env),
           projectId,
-          workspaceId: (await clientAccess(c, projectId)).workspaceId,
+          workspaceId: access.workspaceId,
         }),
       );
     })
@@ -125,6 +126,8 @@ export function createProjectRoutes() {
       async (c) => {
         const projectId = c.req.valid("param").projectId;
         const access = await clientAccess(c, projectId);
+        const actor = principal(c);
+        await writeRateLimit(c, "upload", actor.userId);
         const body = c.req.raw.body;
         if (!body)
           throw new ValidationError({
@@ -132,7 +135,6 @@ export function createProjectRoutes() {
             message: "A file body is required.",
           });
         const metadata = c.req.valid("query");
-        const actor = principal(c);
         const uploaded = await uploadProjectFile({
           actorUserId: actor.userId,
           body,
@@ -241,6 +243,7 @@ export function createProjectRoutes() {
         const projectId = c.req.valid("param").projectId;
         const access = await clientAccess(c, projectId);
         const actor = principal(c);
+        await writeRateLimit(c, "comment", actor.userId);
         const result = await createComment({
           ...c.req.valid("json"),
           actorUserId: actor.userId,

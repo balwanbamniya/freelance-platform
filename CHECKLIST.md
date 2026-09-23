@@ -636,15 +636,15 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 - [ ] Audit keyboard navigation, focus/error handling, accessible names, contrast and responsive layouts across the wizard, login, proposals, review and files; fix loading/empty/success/error inconsistencies.
 
-- [ ] Measure route bundles, duplicate requests, D1 query plans/counts and timeline/file performance; add route splitting and lazy admin components where useful, keeping Worker operations bounded.
+- [x] Measure route bundles, duplicate requests, D1 query plans/counts and timeline/file performance; add route splitting and lazy admin components where useful, keeping Worker operations bounded.
 
-- [ ] Review route/identity/IP rate limits for inquiries, login/verification, proposal actions, uploads and comments; test throttling, recovery and trusted-origin enforcement.
+- [x] Review route/identity/IP rate limits for inquiries, login/verification, proposal actions, uploads and comments; test throttling, recovery and trusted-origin enforcement.
 
-- [ ] Run regression checks for resource isolation, token leakage/caching, unsafe content rendering and secrets in logs, bundles or public artifacts; record findings and fixes.
+- [x] Run regression checks for resource isolation, token leakage/caching, unsafe content rendering and secrets in logs, bundles or public artifacts; record findings and fixes.
 
 **Acceptance:** Critical journeys pass accessibility and abuse checks; measured performance issues are resolved or documented with explicit acceptable limits and no security blockers remain.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Local hardening verified 2026-09-23; P5-03 remains open. Lazy start/client routes reduced shared entry gzip sizes from 154.36/161.69 KiB to 118.49/124.07 KiB; production-preview cold `/start` and `/login` loaded no proposal/owner chunk. The synthetic browser journey observed one milestone-list and one file-list GET; Worker tests held file/activity listing to one/two D1 statements at page sizes 1 and 100, with index use confirmed by `EXPLAIN QUERY PLAN`. Exact write-Origin enforcement and separate 60-second upload/comment user/IP limits fail closed; the demo has no write bindings. `pnpm lint`, `pnpm typecheck`, `pnpm build`, schema check, diff check, three staging dry-runs, root `pnpm test` (45 unit, 82 Worker, 15 local browser passes; one demo-only skip), then 83 Worker tests and targeted flagship browser checks after final cases all passed. Axe scans covered initial and revealed synthetic states; keyboard/error focus, 390px and simulated 200% entry checks passed. Public-artifact review found no secret signature or customer data in changed bundles/docs and visually inspected the synthetic demo screenshot. See [P5-03 evidence](docs/PHASE5-HARDENING.md). The accessibility line remains unchecked pending full manual keyboard/zoom/contrast/screen-reader review across all critical states. Staging publish stopped before any Worker changed because Wrangler lacks non-interactive Cloudflare authentication; authenticate outside the repo, then deploy API → start → client and run staging smoke plus authenticated synthetic checks. No production deployment was attempted.
 
 <a id="p5-04"></a>
 

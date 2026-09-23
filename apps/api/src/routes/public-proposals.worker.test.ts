@@ -86,6 +86,30 @@ async function reset() {
 beforeEach(reset);
 
 describe("P3-02 proposal capabilities", () => {
+  it("rejects missing and foreign origins before proposal actions", async () => {
+    const sent = await sendProposal({
+      actorUserId: ids.owner,
+      database,
+      now,
+      proposalId: ids.proposal,
+      workspaceId: ids.workspace,
+    });
+    const app = createApp();
+    for (const origin of [undefined, "http://127.0.0.1:5174", "https://foreign.example.test"]) {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (origin) headers.Origin = origin;
+      const response = await app.request(
+        `/api/public/proposals/${sent.token}/decline`,
+        { method: "POST", headers, body: JSON.stringify({ turnstileToken: "synthetic" }) },
+        env,
+      );
+      expect(response.status).toBe(403);
+    }
+    expect(
+      await database.prepare("SELECT status FROM proposals WHERE id=?").bind(ids.proposal).first(),
+    ).toEqual({ status: "SENT" });
+  });
+
   it("sends with a stored hash, controlled lead transition, activity, and no raw token persistence", async () => {
     const sent = await sendProposal({
       actorUserId: ids.owner,

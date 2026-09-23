@@ -56,6 +56,7 @@ import {
   updateMilestone,
   updateProject,
 } from "../services/project.service";
+import { enforceWriteRateLimit, type WriteRateLimit } from "../services/write-rate-limit.service";
 
 const parse =
   <T>(schema: {
@@ -95,7 +96,7 @@ async function notifyProject(
   });
 }
 
-export function createAdminProjectRoutes() {
+export function createAdminProjectRoutes(writeRateLimit: WriteRateLimit = enforceWriteRateLimit) {
   return new Hono<AppEnv>()
     .use("*", sessionAuthentication, requireAuthenticated)
     .get("/notifications", validator("query", parse(workspaceIdQuery)), async (c) => {
@@ -278,6 +279,7 @@ export function createAdminProjectRoutes() {
         const metadata = c.req.valid("query");
         const actor = principal(c);
         await requireOwnerWorkspace(databaseBinding(c.env), actor, metadata.workspaceId);
+        await writeRateLimit(c, "upload", actor.userId);
         const body = c.req.raw.body;
         if (!body)
           throw new ValidationError({
@@ -429,6 +431,7 @@ export function createAdminProjectRoutes() {
         const command = c.req.valid("json");
         const actor = principal(c);
         await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+        await writeRateLimit(c, "comment", actor.userId);
         const result = await createComment({
           ...command,
           actorUserId: actor.userId,

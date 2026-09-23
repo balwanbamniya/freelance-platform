@@ -212,6 +212,7 @@ export function ProjectMilestonesPage() {
           </article>
         ))}
         {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+        {mutation.isSuccess ? <p role="status">Milestone review updated.</p> : null}
       </section>
     </ClientGuard>
   );
@@ -272,6 +273,7 @@ export function ProjectFeedbackPage() {
             Send feedback
           </Button>
           {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+          {mutation.isSuccess ? <p role="status">Feedback sent.</p> : null}
         </form>
       </section>
     </ClientGuard>

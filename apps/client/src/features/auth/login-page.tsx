@@ -1,6 +1,6 @@
 import { Button, Input } from "@clientflow/ui";
 import { useMutation } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router";
 import { requestMagicLink } from "./auth-api";
 import { useSession } from "./auth-query";
@@ -9,6 +9,14 @@ export function LoginPage() {
   const session = useSession();
   const [email, setEmail] = useState("");
   const requestLink = useMutation({ mutationFn: requestMagicLink });
+  const errorRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (requestLink.error) errorRef.current?.focus();
+  }, [requestLink.error]);
+
+  if (session.isPending) return <p role="status">Checking your secure session…</p>;
+  if (session.isError) return <p role="alert">Unable to check your session. Reload to retry.</p>;
 
   if (session.data?.authenticated) {
     return <Navigate replace to="/" />;
@@ -46,7 +54,13 @@ export function LoginPage() {
             value={email}
           />
           {requestLink.error ? (
-            <p className="form-error" role="alert">
+            <p
+              className="form-error"
+              id="login-request-error"
+              ref={errorRef}
+              role="alert"
+              tabIndex={-1}
+            >
               {requestLink.error.message}
             </p>
           ) : null}
