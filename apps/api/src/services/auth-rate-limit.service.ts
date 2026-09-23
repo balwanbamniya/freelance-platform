@@ -16,8 +16,8 @@ export const cloudflareAuthRateLimit: AuthRateLimit = async (context, scope, key
         ? context.env.AUTH_IP_RATE_LIMIT
         : context.env.AUTH_VERIFY_RATE_LIMIT;
 
-  const result = await binding.limit({ key: `${scope}:${key}` });
-  return result.success;
+  if (!binding) return false;
+  return (await binding.limit({ key: `${scope}:${key}` })).success;
 };
 
 export function requestIp(context: Context<AppEnv>) {

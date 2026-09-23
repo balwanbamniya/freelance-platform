@@ -595,17 +595,20 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p5-01) · **Depends on:** P3-04, P4-02.
 
-- [ ] Create representative synthetic owner/client/project/proposal/milestone/file/activity fixtures in isolated demo resources; disable real outbound email and production access.
+- [x] Create representative synthetic owner/client/project/proposal/milestone/file/activity fixtures in isolated demo resources; disable real outbound email and production access.
 
-- [ ] Provide a visitor entry and guided workflow explanation inside the existing product boundary; do not create a marketing app or copy the existing marketing site.
+- [x] Provide a visitor entry and guided workflow explanation inside the existing product boundary; do not create a marketing app or copy the existing marketing site.
 
-- [ ] Capture synthetic screenshots and document architecture, security boundaries, conversion behavior, tests and demo limitations for portfolio reviewers.
+- [x] Capture synthetic screenshots and document architecture, security boundaries, conversion behavior, tests and demo limitations for portfolio reviewers.
 
-- [ ] Test demo role restrictions, token handling and attempts to reach production resources; verify public source/artifacts contain no real client data or secrets.
+- [x] Test demo role restrictions, token handling and attempts to reach production resources; verify public source/artifacts contain no real client data or secrets.
 
 **Acceptance:** Visitors can understand the product through safe demo data and accurate evidence while all demo access remains separate from production.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Closed 2026-09-23. Deployed isolated `clientflow-api-demo` and
+`clientflow-start-demo` Workers with dedicated `clientflow-demo` D1 and `clientflow-files-demo` R2
+resources. The public read-only Playwright smoke, Worker/D1 isolation suite, artifact audit, and
+reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 <a id="p5-02"></a>
 

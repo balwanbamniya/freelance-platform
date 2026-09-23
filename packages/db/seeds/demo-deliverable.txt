@@ -1,0 +1,4 @@
+Synthetic ClientFlow demo artifact.
+
+This harmless text file exists only to prove that demo file metadata and the
+isolated demo R2 bucket agree. It is never downloadable through the public demo.

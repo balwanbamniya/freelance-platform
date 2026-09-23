@@ -22,6 +22,14 @@ export function HomePage() {
       <p className="text-sm text-slate-600">
         No account is required. It takes around five minutes.
       </p>
+      {import.meta.env.VITE_DEMO_MODE === "true" ? (
+        <Link
+          className="inline-block text-sm font-medium text-blue-800 underline underline-offset-4"
+          to="/demo"
+        >
+          Explore the safe product demo
+        </Link>
+      ) : null}
     </section>
   );
 }

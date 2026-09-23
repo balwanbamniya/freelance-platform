@@ -18,7 +18,8 @@ export function generateOpaqueToken() {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(opaqueTokenBytes)));
 }
 
-export async function hashAuthToken(token: string, secret: string) {
+export async function hashAuthToken(token: string, secret: string | undefined) {
+  if (!secret) throw new Error("AUTH_TOKEN_SECRET_MISSING");
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",

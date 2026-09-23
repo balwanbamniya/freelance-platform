@@ -11,8 +11,8 @@ export type InquiryRateLimit = (
 export const cloudflareInquiryRateLimit: InquiryRateLimit = async (context, scope, key) => {
   const binding =
     scope === "email" ? context.env.INQUIRY_EMAIL_RATE_LIMIT : context.env.INQUIRY_IP_RATE_LIMIT;
-  const result = await binding.limit({ key: `inquiry:${scope}:${key}` });
-  return result.success;
+  if (!binding) return false;
+  return (await binding.limit({ key: `inquiry:${scope}:${key}` })).success;
 };
 
 export async function inquiryEmailRateLimitKey(email: string) {

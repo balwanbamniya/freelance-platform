@@ -130,6 +130,15 @@ smoke, and recovery order. Follow [migrations/README.md](migrations/README.md) f
 and forward-fix rules. Phase 3 capture and conversion controls are documented in
 [docs/PHASE3-OPERATIONS.md](docs/PHASE3-OPERATIONS.md).
 
+## Public product demo
+
+The read-only synthetic tour is available at
+[`clientflow-start-demo.balwanbstudio.workers.dev/demo`](https://clientflow-start-demo.balwanbstudio.workers.dev/demo).
+It is backed by a separate demo API, D1 database, and private R2 bucket. It has no production
+bindings or email/auth/Turnstile secrets, and the API permits only the redacted overview endpoint.
+See [the portfolio-demo documentation](docs/PORTFOLIO-DEMO.md) for the security boundary,
+conversion behavior, screenshots, limitations, and repeatable smoke checks.
+
 ## Troubleshooting
 
 - **`worker-configuration.d.ts` or `Cloudflare.Env` is missing:** run the API `cf-typegen` command,

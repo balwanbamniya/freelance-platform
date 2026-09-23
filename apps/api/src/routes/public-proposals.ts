@@ -10,6 +10,7 @@ import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
 import { databaseBinding } from "../lib/bindings";
 import { PayloadTooLarge, RateLimited, ValidationError } from "../lib/errors";
+import { authSecret } from "../middleware/session-auth";
 import { createConfiguredEmailService, type EmailService } from "../services/email.service";
 import { emitWorkflowNotifications } from "../services/notification.service";
 import {
@@ -107,7 +108,7 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
             dependencies.emailService ?? createConfiguredEmailService(context.env, database),
           now: now(),
           proposalId: result.proposalId,
-          secret: context.env.AUTH_TOKEN_SECRET,
+          secret: authSecret(context.env),
         });
         const project = await database
           .prepare("SELECT workspace_id FROM projects WHERE id=?")

@@ -232,7 +232,7 @@ function createCaptureEmailService(env: Cloudflare.Env, database: D1Database): E
 }
 
 export function createConfiguredEmailService(
-  env: Cloudflare.Env | { EMAIL_DELIVERY_MODE: "test" },
+  env: Cloudflare.Env | { EMAIL_DELIVERY_MODE: "test" | "disabled" },
   database?: D1Database,
 ): EmailService {
   if (env.EMAIL_DELIVERY_MODE === "test") {
@@ -242,5 +242,15 @@ export function createConfiguredEmailService(
     if (!database) throw new Error("EMAIL_CAPTURE_DATABASE_REQUIRED");
     return createCaptureEmailService(env, database);
   }
-  return createResendEmailService(env);
+  if (env.EMAIL_DELIVERY_MODE === "disabled") {
+    const disabled = async () => {
+      throw new Error("EMAIL_DELIVERY_DISABLED");
+    };
+    return {
+      sendMagicLink: disabled,
+      sendNotification: disabled,
+      sendProposalReady: disabled,
+    };
+  }
+  return createResendEmailService(env as Cloudflare.Env);
 }
