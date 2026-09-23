@@ -1,4 +1,5 @@
 import {
+  cursorQuery,
   leadIdParam,
   leadListQuery,
   leadStatusCommand,
@@ -11,7 +12,7 @@ import { databaseBinding } from "../lib/bindings";
 import { AuthenticationRequired, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireOwnerWorkspace } from "../services/auth.service";
-import { getLead, listLeads, transitionLead } from "../services/lead.service";
+import { getLead, listLeadActivity, listLeads, transitionLead } from "../services/lead.service";
 
 const parse =
   <T>(schema: {
@@ -46,9 +47,35 @@ export function createAdminLeadRoutes(dependencies: AdminLeadRouteDependencies =
           workspaceId: query.workspaceId,
           limit: query.limit,
           ...(query.cursor ? { cursor: query.cursor } : {}),
+          ...(query.status ? { status: query.status } : {}),
+          ...(query.search ? { search: query.search } : {}),
+          ...(query.createdFrom ? { createdFrom: query.createdFrom } : {}),
+          ...(query.createdTo ? { createdTo: query.createdTo } : {}),
         }),
       );
     })
+    .get(
+      "/:leadId/activity",
+      validator("param", parse(leadIdParam)),
+      validator("query", parse(cursorQuery.and(leadWorkspaceQuery))),
+      async (context) => {
+        const query = context.req.valid("query");
+        await requireOwnerWorkspace(
+          databaseBinding(context.env),
+          authenticatedPrincipal(context),
+          query.workspaceId,
+        );
+        return context.json(
+          await listLeadActivity({
+            database: databaseBinding(context.env),
+            workspaceId: query.workspaceId,
+            leadId: context.req.valid("param").leadId,
+            limit: query.limit,
+            ...(query.cursor ? { cursor: query.cursor } : {}),
+          }),
+        );
+      },
+    )
     .get(
       "/:leadId",
       validator("param", parse(leadIdParam)),

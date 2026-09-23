@@ -61,6 +61,7 @@ export const inquiries = sqliteTable(
       table.contactEmail,
       table.createdAt,
     ),
+    index("inquiries_workspace_created_at_id_idx").on(table.workspaceId, table.createdAt, table.id),
     check(
       "inquiries_contact_name_length_check",
       sql`length(${table.contactName}) between 2 and 80`,

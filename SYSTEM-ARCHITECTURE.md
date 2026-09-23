@@ -892,6 +892,9 @@ Do not overload the activity table with operational debugging events.
 - avoid N+1 queries;
 - select only needed columns when helpful;
 - small Worker functions;
+- owner collections use workspace-scoped, bounded `(created_at DESC, id DESC)` cursor pages with
+  status/date indexes and literal name/title search; project progress is aggregated per page in
+  one D1 query, and owner metrics use fixed-count scoped aggregate queries;
 - direct R2/file streaming where appropriate.
 
 ### Frontend

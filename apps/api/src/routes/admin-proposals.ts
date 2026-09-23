@@ -4,6 +4,7 @@ import {
   proposalListQuery,
   proposalOwnerActionCommand,
   proposalUpdateCommand,
+  workspaceIdQuery,
 } from "@clientflow/validators";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
@@ -80,6 +81,10 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
           database: databaseBinding(context.env),
           workspaceId: query.workspaceId,
           limit: query.limit,
+          ...(query.status ? { status: query.status } : {}),
+          ...(query.search ? { search: query.search } : {}),
+          ...(query.createdFrom ? { createdFrom: query.createdFrom } : {}),
+          ...(query.createdTo ? { createdTo: query.createdTo } : {}),
           ...(query.cursor ? { cursor: query.cursor } : {}),
         }),
       );
@@ -103,7 +108,7 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
     .get(
       "/:proposalId",
       validator("param", parse(proposalIdParam)),
-      validator("query", parse(proposalListQuery.pick({ workspaceId: true }))),
+      validator("query", parse(workspaceIdQuery)),
       async (context) => {
         const { workspaceId } = context.req.valid("query");
         await requireOwnerWorkspace(databaseBinding(context.env), principal(context), workspaceId);
@@ -192,6 +197,7 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
         );
         return context.json(
           await revokeProposal({
+            actorUserId: principal(context).userId,
             database: databaseBinding(context.env),
             proposalId: context.req.valid("param").proposalId,
             workspaceId: command.workspaceId,
@@ -213,6 +219,7 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
         );
         return context.json(
           await reissueProposal({
+            actorUserId: principal(context).userId,
             database: databaseBinding(context.env),
             proposalId: context.req.valid("param").proposalId,
             workspaceId: command.workspaceId,

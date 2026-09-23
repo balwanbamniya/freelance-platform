@@ -142,11 +142,20 @@ describe("P3-02 proposal capabilities", () => {
       "ACTIVE",
     );
     await revokeProposal({
+      actorUserId: ids.owner,
       database,
       now: now + 3,
       proposalId: ids.proposal,
       workspaceId: ids.workspace,
     });
+    expect(
+      await database
+        .prepare(
+          "SELECT COUNT(*) AS total FROM activity_events WHERE event_type='PROPOSAL_REVOKED' AND inquiry_id=?",
+        )
+        .bind(ids.inquiry)
+        .first(),
+    ).toEqual({ total: 1 });
     expect(await getPublicProposal({ database, now: now + 4, token: resent.token })).toEqual({
       state: "UNAVAILABLE",
     });
@@ -158,11 +167,20 @@ describe("P3-02 proposal capabilities", () => {
       .bind(ids.proposal)
       .run();
     const revision = await reissueProposal({
+      actorUserId: ids.owner,
       database,
       now: now + 1,
       proposalId: ids.proposal,
       workspaceId: ids.workspace,
     });
+    expect(
+      await database
+        .prepare(
+          "SELECT COUNT(*) AS total FROM activity_events WHERE event_type='PROPOSAL_REISSUED' AND inquiry_id=?",
+        )
+        .bind(ids.inquiry)
+        .first(),
+    ).toEqual({ total: 1 });
     expect(revision).toMatchObject({
       revisionNumber: 2,
       revisionOfId: ids.proposal,

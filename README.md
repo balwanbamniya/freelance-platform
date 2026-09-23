@@ -132,6 +132,9 @@ and forward-fix rules. Phase 3 capture and conversion controls are documented in
 
 ## Public product demo
 
+Owner search, bounded collection paging, workspace-scoped summaries, and audit semantics are
+documented in [the P5-02 owner-discovery guide](docs/PHASE5-OWNER-DISCOVERY.md).
+
 The read-only synthetic tour is available at
 [`clientflow-start-demo.balwanbstudio.workers.dev/demo`](https://clientflow-start-demo.balwanbstudio.workers.dev/demo).
 It is backed by a separate demo API, D1 database, and private R2 bucket. It has no production

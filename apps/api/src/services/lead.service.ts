@@ -1,6 +1,11 @@
 import type { LeadStatus } from "@clientflow/validators";
 import { Conflict, InternalError, NotFound, ValidationError } from "../lib/errors";
 import { serializeActivityMetadata } from "./inquiry.service";
+import {
+  appendCreatedDateFilters,
+  type CollectionFilters,
+  literalSearchPattern,
+} from "./owner-collection";
 
 const transitions: Record<LeadStatus, readonly LeadStatus[]> = {
   INQUIRY: ["QUALIFIED", "DISQUALIFIED", "LOST"],
@@ -39,7 +44,7 @@ type LeadRow = {
   score_engagement: "2-3 weeks" | "4-6 weeks" | "discovery required";
   score_points: number;
   score_reasons_json: string;
-  status: LeadStatus;
+  status: LeadStatus | "CLIENT_CREATED";
   timeline: string;
   updated_at: number;
 };
@@ -49,7 +54,6 @@ type ActivityRow = {
   created_at: number;
   event_type: string;
   id: string;
-  metadata_json: string;
 };
 
 function parseArray(value: string): string[] {
@@ -113,23 +117,36 @@ const leadColumns = `id, contact_name, contact_email, company, project_type, pro
  budget_range, timeline, existing_url, reference_urls_json, score_points, score_complexity,
  score_engagement, score_reasons_json, status, created_at, updated_at`;
 
-export async function listLeads(input: {
-  database: D1Database;
-  workspaceId: string;
-  limit: number;
-  cursor?: string;
-}) {
+export async function listLeads(
+  input: CollectionFilters & {
+    database: D1Database;
+    workspaceId: string;
+    limit: number;
+    cursor?: string;
+    status?: LeadStatus | "CLIENT_CREATED";
+  },
+) {
   const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const clauses = ["workspace_id = ?"];
+  const bindings: unknown[] = [input.workspaceId];
+  if (input.status) {
+    clauses.push("status = ?");
+    bindings.push(input.status);
+  }
+  if (input.search) {
+    clauses.push("(lower(contact_name) LIKE ? ESCAPE '!' OR lower(company) LIKE ? ESCAPE '!')");
+    bindings.push(literalSearchPattern(input.search), literalSearchPattern(input.search));
+  }
+  appendCreatedDateFilters("created_at", input, clauses, bindings);
+  if (cursor) {
+    clauses.push("(created_at < ? OR (created_at = ? AND id < ?))");
+    bindings.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  }
   const statement = input.database.prepare(
-    `SELECT ${leadColumns} FROM inquiries WHERE workspace_id = ?
-     ${cursor ? "AND (created_at < ? OR (created_at = ? AND id < ?))" : ""}
+    `SELECT ${leadColumns} FROM inquiries WHERE ${clauses.join(" AND ")}
      ORDER BY created_at DESC, id DESC LIMIT ?`,
   );
-  const result = cursor
-    ? await statement
-        .bind(input.workspaceId, cursor.createdAt, cursor.createdAt, cursor.id, input.limit + 1)
-        .all<LeadRow>()
-    : await statement.bind(input.workspaceId, input.limit + 1).all<LeadRow>();
+  const result = await statement.bind(...bindings, input.limit + 1).all<LeadRow>();
   const hasMore = result.results.length > input.limit;
   const rows = result.results.slice(0, input.limit);
   const last = rows.at(-1);
@@ -149,13 +166,6 @@ export async function getLead(input: {
     .bind(input.leadId, input.workspaceId)
     .first<LeadRow>();
   if (!row) throw new NotFound();
-  const events = await input.database
-    .prepare(
-      `SELECT id, actor_type, event_type, metadata_json, created_at FROM activity_events
-     WHERE inquiry_id = ? AND workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT 50`,
-    )
-    .bind(input.leadId, input.workspaceId)
-    .all<ActivityRow>();
   return {
     ...summary(row),
     brief: {
@@ -169,14 +179,48 @@ export async function getLead(input: {
       referenceUrls: parseArray(row.reference_urls_json),
     },
     score: { ...summary(row).score, reasons: parseArray(row.score_reasons_json) },
-    allowedNextStatuses: transitions[row.status],
-    activity: events.results.map((event) => ({
+    allowedNextStatuses: row.status === "CLIENT_CREATED" ? [] : transitions[row.status],
+  };
+}
+
+export async function listLeadActivity(input: {
+  database: D1Database;
+  workspaceId: string;
+  leadId: string;
+  limit: number;
+  cursor?: string;
+}) {
+  const exists = await input.database
+    .prepare("SELECT 1 FROM inquiries WHERE id = ? AND workspace_id = ? LIMIT 1")
+    .bind(input.leadId, input.workspaceId)
+    .first();
+  if (!exists) throw new NotFound();
+  const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const rows = await input.database
+    .prepare(
+      `SELECT id, actor_type, event_type, created_at FROM activity_events
+     WHERE inquiry_id = ? AND workspace_id = ?
+       ${cursor ? "AND (created_at < ? OR (created_at = ? AND id < ?))" : ""}
+     ORDER BY created_at DESC, id DESC LIMIT ?`,
+    )
+    .bind(
+      input.leadId,
+      input.workspaceId,
+      ...(cursor ? [cursor.createdAt, cursor.createdAt, cursor.id] : []),
+      input.limit + 1,
+    )
+    .all<ActivityRow>();
+  const items = rows.results.slice(0, input.limit);
+  const last = items.at(-1);
+  return {
+    items: items.map((event) => ({
       id: event.id,
       actorType: event.actor_type,
       eventType: event.event_type,
-      metadata: JSON.parse(event.metadata_json) as Record<string, unknown>,
       createdAt: event.created_at,
     })),
+    nextCursor:
+      rows.results.length > input.limit && last ? encodeCursor(last.created_at, last.id) : null,
   };
 }
 
@@ -192,9 +236,12 @@ export async function transitionLead(input: {
   const current = await input.database
     .prepare("SELECT status FROM inquiries WHERE id = ? AND workspace_id = ? LIMIT 1")
     .bind(input.leadId, input.workspaceId)
-    .first<{ status: LeadStatus }>();
+    .first<{ status: LeadStatus | "CLIENT_CREATED" }>();
   if (!current) throw new NotFound();
-  if (!transitions[current.status].includes(input.targetStatus))
+  if (
+    current.status === "CLIENT_CREATED" ||
+    !transitions[current.status].includes(input.targetStatus)
+  )
     throw new Conflict({
       code: "ILLEGAL_LEAD_TRANSITION",
       message: "This lead can no longer make that transition.",

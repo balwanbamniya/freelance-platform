@@ -1,5 +1,6 @@
 import type { LeadStatus } from "@clientflow/validators";
 import { apiClient } from "../../lib/api-client";
+import type { OwnerFilters } from "../owner-discovery/collection-controls";
 
 type ErrorBody = { error?: { message?: string } };
 async function failure(response: { json(): Promise<unknown> }, fallback: string) {
@@ -10,11 +11,27 @@ async function failure(response: { json(): Promise<unknown> }, fallback: string)
   }
 }
 
-export async function listLeads(workspaceId: string, cursor?: string) {
+export async function listLeads(workspaceId: string, cursor?: string, filters: OwnerFilters = {}) {
+  const { status, ...rest } = filters;
   const response = await apiClient.api.admin.leads.$get({
-    query: { workspaceId, limit: "20", ...(cursor ? { cursor } : {}) },
+    query: {
+      workspaceId,
+      limit: "20",
+      ...(cursor ? { cursor } : {}),
+      ...rest,
+      ...(status ? { status: status as LeadStatus | "CLIENT_CREATED" } : {}),
+    },
   });
   if (!response.ok) throw await failure(response, "Unable to load leads.");
+  return response.json();
+}
+
+export async function leadActivity(workspaceId: string, leadId: string, cursor?: string) {
+  const response = await apiClient.api.admin.leads[":leadId"].activity.$get({
+    param: { leadId },
+    query: { workspaceId, limit: "20", ...(cursor ? { cursor } : {}) },
+  });
+  if (!response.ok) throw await failure(response, "Unable to load lead activity.");
   return response.json();
 }
 

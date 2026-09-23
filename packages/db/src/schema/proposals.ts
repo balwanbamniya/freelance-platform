@@ -87,6 +87,7 @@ export const proposals = sqliteTable(
       table.inquiryId,
       table.createdAt,
     ),
+    index("proposals_workspace_created_at_id_idx").on(table.workspaceId, table.createdAt, table.id),
     check("proposals_revision_number_check", sql`${table.revisionNumber} >= 1`),
     check("proposals_title_length_check", sql`length(${table.title}) between 1 and 160`),
     check("proposals_scope_length_check", sql`length(${table.scope}) between 1 and 12000`),

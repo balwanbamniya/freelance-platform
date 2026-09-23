@@ -1,6 +1,7 @@
 import {
   clientCommand,
   clientIdParam,
+  clientListQuery,
   clientUpdateCommand,
   cursorQuery,
   feedbackCommand,
@@ -12,6 +13,7 @@ import {
   projectAction,
   projectCommand,
   projectIdParam,
+  projectListQuery,
   projectUpdateCommand,
   workspaceIdQuery,
 } from "@clientflow/validators";
@@ -35,6 +37,7 @@ import {
   listNotificationDeliveries,
   type NotificationTemplate,
 } from "../services/notification.service";
+import { ownerSummary } from "../services/owner-summary.service";
 import {
   createClient,
   createComment,
@@ -114,15 +117,27 @@ export function createAdminProjectRoutes() {
         }),
       );
     })
-    .get("/clients", validator("query", parse(workspaceIdQuery)), async (c) => {
+    .get("/summary", validator("query", parse(workspaceIdQuery)), async (c) => {
       const { workspaceId } = c.req.valid("query");
       await requireOwnerWorkspace(databaseBinding(c.env), principal(c), workspaceId);
-      return c.json(await listClients({ database: databaseBinding(c.env), workspaceId }));
+      return c.json(await ownerSummary({ database: databaseBinding(c.env), workspaceId }));
+    })
+    .get("/clients", validator("query", parse(clientListQuery)), async (c) => {
+      const query = c.req.valid("query");
+      await requireOwnerWorkspace(databaseBinding(c.env), principal(c), query.workspaceId);
+      return c.json(await listClients({ database: databaseBinding(c.env), ...query }));
     })
     .post("/clients", validator("json", parse(clientCommand)), async (c) => {
       const command = c.req.valid("json");
       await requireOwnerWorkspace(databaseBinding(c.env), principal(c), command.workspaceId);
-      return c.json(await createClient({ ...command, database: databaseBinding(c.env) }), 201);
+      return c.json(
+        await createClient({
+          ...command,
+          actorUserId: principal(c).userId,
+          database: databaseBinding(c.env),
+        }),
+        201,
+      );
     })
     .get(
       "/clients/:clientId",
@@ -156,7 +171,7 @@ export function createAdminProjectRoutes() {
         );
       },
     )
-    .get("/projects", validator("query", parse(cursorQuery.and(workspaceIdQuery))), async (c) => {
+    .get("/projects", validator("query", parse(projectListQuery)), async (c) => {
       const query = c.req.valid("query");
       await requireOwnerWorkspace(databaseBinding(c.env), principal(c), query.workspaceId);
       return c.json(
@@ -165,6 +180,11 @@ export function createAdminProjectRoutes() {
           workspaceId: query.workspaceId,
           ...(query.cursor ? { cursor: query.cursor } : {}),
           limit: query.limit,
+          ...(query.status ? { status: query.status } : {}),
+          ...(query.search ? { search: query.search } : {}),
+          ...(query.createdFrom ? { createdFrom: query.createdFrom } : {}),
+          ...(query.createdTo ? { createdTo: query.createdTo } : {}),
+          ...(query.clientId ? { clientId: query.clientId } : {}),
         }),
       );
     })
@@ -328,6 +348,7 @@ export function createAdminProjectRoutes() {
         return c.json(
           await createMilestone({
             ...command,
+            actorUserId: principal(c).userId,
             database: databaseBinding(c.env),
             projectId: c.req.valid("param").projectId,
           }),

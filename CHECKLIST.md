@@ -616,17 +616,17 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p5-02) · **Depends on:** P1-04, P2-04, P3-04.
 
-- [ ] Add search/filtering to owner lead, proposal, client and project collections with bounded pagination and useful status/date filters.
+- [x] Add search/filtering to owner lead, proposal, client and project collections with bounded pagination and useful status/date filters.
 
-- [ ] Add useful owner summaries for lead conversion/pipeline, active projects and pending milestone reviews; define metric calculations and test synthetic boundary cases.
+- [x] Add useful owner summaries for lead conversion/pipeline, active projects and pending milestone reviews; define metric calculations and test synthetic boundary cases.
 
-- [ ] Review event completeness, safe audience-specific metadata and timeline pagination; add audit coverage for important previously uncovered operations.
+- [x] Review event completeness, safe audience-specific metadata and timeline pagination; add audit coverage for important previously uncovered operations.
 
-- [ ] Test cross-workspace collection/aggregate isolation, filter correctness, event ordering and query counts to avoid N+1 patterns.
+- [x] Test cross-workspace collection/aggregate isolation, filter correctness, event ordering and query counts to avoid N+1 patterns.
 
 **Acceptance:** The owner can locate work and trust scoped summaries; filtering and analytics cannot reveal another workspace or bypass collection limits.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented and locally verified 2026-09-23. Four owner collections now have validated literal name/title search, status and UTC creation-date filters, stable cursor pages (20 default, 100 maximum), and a pageable client picker. An owner-only summary uses workspace-scoped business tables for all-time inquiry conversion, lead-status counts, active projects, and pending reviews. Proposal revoke/reissue, standalone client creation, project activation/delivery, and milestone creation write atomic audit events; owner lead activity is cursor-paged and metadata-redacted. `pnpm lint`, `pnpm typecheck`, `pnpm test` (77 Worker tests and 12 local Playwright passes, with the unrelated demo-only test skipped), `pnpm build`, `pnpm --filter @clientflow/db run db:check`, and `git diff --check` passed. Worker cases cover foreign workspace and cursors, filter/date boundaries, conversion edge cases, event ordering/failed transitions, and one-query project pages at sizes 1 and 100; local `EXPLAIN QUERY PLAN` confirms use of the new composite indexes. Migration `0014_owner_discovery_audit.sql` applied locally and to staging. The API and client staging Workers were deployed, a remote migration list has no pending files, and read-only staging Playwright smoke passed 5 checks. See [P5-02 evidence and metric contract](docs/PHASE5-OWNER-DISCOVERY.md). Authenticated staging owner smoke, CI/merge, production recovery point, production migration and deployment remain release gates; this checklist closure does not claim a production release.
 
 <a id="p5-03"></a>
 

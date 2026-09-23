@@ -4,6 +4,8 @@ The operator release, recovery, onboarding, diagnostics, smoke, and cleanup proc
 in [`docs/PHASE2-OPERATIONS.md`](docs/PHASE2-OPERATIONS.md).
 Proposal capture, conversion retry and Phase 3 release controls are documented in
 [`docs/PHASE3-OPERATIONS.md`](docs/PHASE3-OPERATIONS.md).
+Owner collection, summary, and activity semantics plus the P5-02 release state are documented in
+[`docs/PHASE5-OWNER-DISCOVERY.md`](docs/PHASE5-OWNER-DISCOVERY.md).
 
 ## Product choices
 

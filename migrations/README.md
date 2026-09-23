@@ -24,6 +24,13 @@ schema with a new forward migration. Reserve custom migrations for changes that 
 express, generate them through Drizzle Kit so metadata stays ordered, and document the handwritten
 SQL in the change that introduces it.
 
+Historical migrations `0008` onward are Wrangler-applied SQL without matching Drizzle journal
+entries. In particular, `0014_owner_discovery_audit.sql` rebuilds the activity event table to
+extend a SQLite `CHECK` constraint and adds collection indexes. `db:check` only validates the
+recorded Drizzle history; it does not prove these later files apply. Run the full empty-D1 Worker
+migration test and `wrangler d1 migrations list` for each target before promoting them. Do not
+regenerate or rewrite already-applied files to repair the journal retrospectively.
+
 ## Application
 
 The `DB` binding lives only in `apps/api/wrangler.jsonc`, with `migrations_dir` set to

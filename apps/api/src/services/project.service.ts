@@ -8,6 +8,11 @@ import type {
 } from "@clientflow/validators";
 import { Conflict, NotFound, ValidationError } from "../lib/errors";
 import { serializeActivityMetadata } from "./inquiry.service";
+import {
+  appendCreatedDateFilters,
+  type CollectionFilters,
+  literalSearchPattern,
+} from "./owner-collection";
 
 type ProjectStatus = "DRAFT" | "ACTIVE" | "DELIVERED" | "COMPLETED" | "ARCHIVED";
 type MilestoneStatus =
@@ -19,6 +24,9 @@ type MilestoneStatus =
 
 const projectActivityEventTypes = [
   "PROJECT_CREATED",
+  "PROJECT_ACTIVATED",
+  "PROJECT_DELIVERED",
+  "MILESTONE_CREATED",
   "MILESTONE_STARTED",
   "MILESTONE_READY_FOR_REVIEW",
   "MILESTONE_CHANGES_REQUESTED",
@@ -178,35 +186,87 @@ async function loadProject(database: D1Database, projectId: string, workspaceId?
   return row;
 }
 
-export async function listClients(input: { database: D1Database; workspaceId: string }) {
+export async function listClients(
+  input: CollectionFilters & {
+    database: D1Database;
+    workspaceId: string;
+    cursor?: string | undefined;
+    limit?: number;
+    status?: "ACTIVE" | "ARCHIVED" | undefined;
+  },
+) {
+  const limit = input.limit ?? 20;
+  const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
+  const clauses = ["workspace_id = ?"];
+  const bindings: unknown[] = [input.workspaceId];
+  if (input.status) {
+    clauses.push("status = ?");
+    bindings.push(input.status);
+  }
+  if (input.search) {
+    clauses.push("(lower(name) LIKE ? ESCAPE '!' OR lower(company) LIKE ? ESCAPE '!')");
+    const pattern = literalSearchPattern(input.search);
+    bindings.push(pattern, pattern);
+  }
+  appendCreatedDateFilters("created_at", input, clauses, bindings);
+  if (cursor) {
+    clauses.push("(created_at < ? OR (created_at = ? AND id < ?))");
+    bindings.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  }
   const result = await input.database
     .prepare(
       `SELECT id, name, primary_email, company, status, created_at, updated_at
-       FROM clients WHERE workspace_id = ? ORDER BY created_at DESC, id DESC LIMIT 100`,
+       FROM clients WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ?`,
     )
-    .bind(input.workspaceId)
+    .bind(...bindings, limit + 1)
     .all<ClientRow>();
-  return result.results.map((row) => ({
-    id: row.id,
-    name: row.name,
-    primaryEmail: row.primary_email,
-    company: row.company,
-    status: row.status,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }));
+  const rows = result.results.slice(0, limit);
+  const last = rows.at(-1);
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      primaryEmail: row.primary_email,
+      company: row.company,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
+    nextCursor:
+      result.results.length > limit && last ? encodeCursor(last.created_at, last.id) : null,
+  };
 }
 
-export async function createClient(input: ClientCommand & { database: D1Database; now?: number }) {
+export async function createClient(
+  input: ClientCommand & { actorUserId: string; database: D1Database; now?: number },
+) {
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
-  await input.database
-    .prepare(
-      `INSERT INTO clients (id, workspace_id, name, primary_email, company, created_at, updated_at)
+  const results = await input.database.batch([
+    input.database
+      .prepare(
+        `INSERT INTO clients (id, workspace_id, name, primary_email, company, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(id, input.workspaceId, input.name, input.primaryEmail, input.company ?? null, now, now)
-    .run();
+      )
+      .bind(id, input.workspaceId, input.name, input.primaryEmail, input.company ?? null, now, now),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id, workspace_id, actor_user_id, actor_type, event_type, metadata_json, created_at)
+       SELECT ?, ?, ?, 'AUTHENTICATED', 'CLIENT_CREATED', ?, ? WHERE EXISTS (
+         SELECT 1 FROM clients WHERE id = ? AND workspace_id = ?
+       )`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        input.actorUserId,
+        serializeActivityMetadata({ clientId: id }),
+        now,
+        id,
+        input.workspaceId,
+      ),
+  ]);
+  if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) throw new NotFound();
   return getClient({ database: input.database, workspaceId: input.workspaceId, clientId: id });
 }
 
@@ -267,14 +327,17 @@ export async function updateClient(
   return getClient(input);
 }
 
-export async function listProjects(input: {
-  database: D1Database;
-  workspaceId: string;
-  clientId?: string;
-  cursor?: string;
-  limit: number;
-  role?: "OWNER" | "CLIENT";
-}) {
+export async function listProjects(
+  input: CollectionFilters & {
+    database: D1Database;
+    workspaceId: string;
+    clientId?: string;
+    cursor?: string;
+    limit: number;
+    role?: "OWNER" | "CLIENT";
+    status?: ProjectStatus;
+  },
+) {
   const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
   const clauses = ["projects.workspace_id = ?"];
   const bindings: unknown[] = [input.workspaceId];
@@ -282,24 +345,87 @@ export async function listProjects(input: {
     clauses.push("projects.client_id = ?");
     bindings.push(input.clientId);
   }
+  if (input.status) {
+    clauses.push("projects.status = ?");
+    bindings.push(input.status);
+  }
+  if (input.search) {
+    clauses.push("lower(projects.name) LIKE ? ESCAPE '!'");
+    bindings.push(literalSearchPattern(input.search));
+  }
+  appendCreatedDateFilters("projects.created_at", input, clauses, bindings);
   if (cursor) {
     clauses.push("(projects.created_at < ? OR (projects.created_at = ? AND projects.id < ?))");
     bindings.push(cursor.createdAt, cursor.createdAt, cursor.id);
   }
   const rows = await input.database
     .prepare(
-      `SELECT ${projectColumns}, projects.created_at FROM projects WHERE ${clauses.join(" AND ")}
-       ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
+      `WITH page AS (
+       SELECT ${projectColumns}, projects.created_at FROM projects WHERE ${clauses.join(" AND ")}
+       ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?
+       ) SELECT page.*,
+       COUNT(milestones.id) AS milestone_total,
+       COALESCE(SUM(CASE WHEN milestones.status = 'APPROVED' THEN 1 ELSE 0 END), 0) AS approved_total,
+       COALESCE(SUM(CASE WHEN milestones.status = 'READY_FOR_REVIEW' THEN 1 ELSE 0 END), 0) AS review_total
+       FROM page LEFT JOIN milestones ON milestones.project_id = page.id
+       GROUP BY page.id ORDER BY page.created_at DESC, page.id DESC`,
     )
     .bind(...bindings, input.limit + 1)
-    .all<ProjectRow & { created_at: number }>();
+    .all<
+      ProjectRow & {
+        created_at: number;
+        milestone_total: number;
+        approved_total: number;
+        review_total: number;
+      }
+    >();
   const hasMore = rows.results.length > input.limit;
   const items = rows.results.slice(0, input.limit);
   const last = items.at(-1);
   return {
-    items: await Promise.all(
-      items.map((row) => projectDto(input.database, row, input.role ?? "OWNER")),
-    ),
+    items: items.map((row) => {
+      const total = Number(row.milestone_total);
+      const approved = Number(row.approved_total);
+      const review = Number(row.review_total);
+      const role = input.role ?? "OWNER";
+      const nextAction =
+        row.status === "DRAFT"
+          ? role === "OWNER"
+            ? "ACTIVATE_PROJECT"
+            : "AWAIT_PROJECT_ACTIVATION"
+          : row.status === "ACTIVE"
+            ? role === "CLIENT"
+              ? review
+                ? "REVIEW_MILESTONE"
+                : "AWAIT_OWNER"
+              : !total
+                ? "ADD_MILESTONE"
+                : review
+                  ? "AWAIT_CLIENT_REVIEW"
+                  : approved === total
+                    ? "DELIVER_PROJECT"
+                    : "ADVANCE_MILESTONE"
+            : row.status === "DELIVERED"
+              ? role === "OWNER"
+                ? "COMPLETE_PROJECT"
+                : "REVIEW_DELIVERY"
+              : "NONE";
+      return {
+        id: row.id,
+        workspaceId: row.workspace_id,
+        clientId: row.client_id,
+        name: row.name,
+        description: row.description,
+        status: row.status,
+        startDate: row.start_date,
+        targetDate: row.target_date,
+        previewUrl: row.preview_url,
+        deliveryUrl: row.delivery_url,
+        completedAt: row.completed_at,
+        progress: { approved, total, percent: total ? Math.round((approved / total) * 100) : 0 },
+        nextAction,
+      };
+    }),
     nextCursor: hasMore && last ? encodeCursor(last.created_at, last.id) : null,
   };
 }
@@ -496,13 +622,29 @@ export async function transitionProject(input: {
   const transitionId = crypto.randomUUID();
   if (input.action === "activate") {
     if (row.status !== "DRAFT") throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
-    const result = await input.database
-      .prepare(
-        "UPDATE projects SET status = 'ACTIVE', start_date = ?, last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'DRAFT'",
-      )
-      .bind(now, transitionId, now, row.id, row.workspace_id)
-      .run();
-    if (result.meta.changes !== 1) throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+    const results = await input.database.batch([
+      input.database
+        .prepare(
+          "UPDATE projects SET status = 'ACTIVE', start_date = ?, last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'DRAFT'",
+        )
+        .bind(now, transitionId, now, row.id, row.workspace_id),
+      input.database
+        .prepare(
+          "INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROJECT_ACTIVATED', '{}', ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE' AND last_transition_id = ?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          row.workspace_id,
+          row.id,
+          input.actorUserId,
+          now,
+          row.id,
+          row.workspace_id,
+          transitionId,
+        ),
+    ]);
+    if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
+      throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
   } else if (input.action === "deliver") {
     if (
       row.status !== "ACTIVE" ||
@@ -514,13 +656,29 @@ export async function transitionProject(input: {
         code: "PROJECT_NOT_READY_FOR_DELIVERY",
         message: "Approve every milestone and add a delivery URL before delivery.",
       });
-    const result = await input.database
-      .prepare(
-        "UPDATE projects SET status = 'DELIVERED', last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE'",
-      )
-      .bind(transitionId, now, row.id, row.workspace_id)
-      .run();
-    if (result.meta.changes !== 1) throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+    const results = await input.database.batch([
+      input.database
+        .prepare(
+          "UPDATE projects SET status = 'DELIVERED', last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE'",
+        )
+        .bind(transitionId, now, row.id, row.workspace_id),
+      input.database
+        .prepare(
+          "INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at) SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROJECT_DELIVERED', '{}', ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status = 'DELIVERED' AND last_transition_id = ?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          row.workspace_id,
+          row.id,
+          input.actorUserId,
+          now,
+          row.id,
+          row.workspace_id,
+          transitionId,
+        ),
+    ]);
+    if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
+      throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
   } else {
     if (row.status !== "DELIVERED") throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
     const results = await input.database.batch([
@@ -556,28 +714,53 @@ export async function transitionProject(input: {
 }
 
 export async function createMilestone(
-  input: MilestoneCommand & { database: D1Database; projectId: string; now?: number },
+  input: MilestoneCommand & {
+    actorUserId: string;
+    database: D1Database;
+    projectId: string;
+    now?: number;
+  },
 ) {
   const now = input.now ?? Date.now();
-  const result = await input.database
-    .prepare(
-      `INSERT INTO milestones (id, project_id, title, description, position, due_date, preview_url, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status IN ('DRAFT', 'ACTIVE'))`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      input.projectId,
-      input.title,
-      input.description ?? null,
-      input.position,
-      input.dueDate ?? null,
-      input.previewUrl ?? null,
-      now,
-      now,
-      input.projectId,
-      input.workspaceId,
-    )
-    .run();
-  if (result.meta.changes !== 1) throw new Conflict({ code: "PROJECT_LOCKED" });
+  const id = crypto.randomUUID();
+  const results = await input.database.batch([
+    input.database
+      .prepare(
+        `INSERT INTO milestones (id, project_id, title, description, position, due_date, preview_url, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status IN ('DRAFT', 'ACTIVE'))`,
+      )
+      .bind(
+        id,
+        input.projectId,
+        input.title,
+        input.description ?? null,
+        input.position,
+        input.dueDate ?? null,
+        input.previewUrl ?? null,
+        now,
+        now,
+        input.projectId,
+        input.workspaceId,
+      ),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id, workspace_id, project_id, actor_user_id, actor_type, event_type, metadata_json, created_at)
+       SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'MILESTONE_CREATED', ?, ? WHERE EXISTS (
+         SELECT 1 FROM milestones WHERE id = ? AND project_id = ?
+       )`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        input.projectId,
+        input.actorUserId,
+        serializeActivityMetadata({ milestoneId: id }),
+        now,
+        id,
+        input.projectId,
+      ),
+  ]);
+  if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
+    throw new Conflict({ code: "PROJECT_LOCKED" });
   return listMilestones({ database: input.database, projectId: input.projectId });
 }
 

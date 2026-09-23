@@ -26,6 +26,9 @@ function ClientGuard({ children }: { children: React.ReactNode }) {
 type ActivityEventType = Awaited<ReturnType<typeof projectActivity>>["items"][number]["eventType"];
 const activityLabels: Record<ActivityEventType, string> = {
   PROJECT_CREATED: "Project created",
+  PROJECT_ACTIVATED: "Project activated",
+  PROJECT_DELIVERED: "Project delivered",
+  MILESTONE_CREATED: "Milestone planned",
   MILESTONE_STARTED: "Milestone started",
   MILESTONE_READY_FOR_REVIEW: "Milestone ready for review",
   MILESTONE_CHANGES_REQUESTED: "Changes requested",

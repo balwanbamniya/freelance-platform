@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../app";
 import { hashAuthToken } from "../lib/auth-tokens";
+import { listProjects } from "../services/project.service";
 
 const database =
   env.DB ??
@@ -134,6 +135,249 @@ function request(method: string, auth: string, body?: unknown): RequestInit {
 beforeEach(reset);
 
 describe("project operations", () => {
+  it("scopes owner summaries and filtered collections to the requested workspace", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    await database.batch([
+      database
+        .prepare(
+          "INSERT INTO inquiries (id,workspace_id,contact_name,contact_email,project_type,project_summary,requirements_json,integrations_json,design_readiness,requires_authentication,requires_payments,budget_range,timeline,reference_urls_json,score_points,score_complexity,score_engagement,score_reasons_json,status,created_at,updated_at) VALUES (?,?,?,'ada@example.test','website','A synthetic project summary for owner metrics.','[]','[]','ready',0,0,'5k-10k','flexible','[]',3,'MEDIUM','4-6 weeks','[]','CLIENT_CREATED',?,?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          ids.workspace,
+          "Ada Studio",
+          Date.parse("2026-01-01T00:00:00Z"),
+          Date.parse("2026-01-01T00:00:00Z"),
+        ),
+      database
+        .prepare(
+          "INSERT INTO inquiries (id,workspace_id,contact_name,contact_email,project_type,project_summary,requirements_json,integrations_json,design_readiness,requires_authentication,requires_payments,budget_range,timeline,reference_urls_json,score_points,score_complexity,score_engagement,score_reasons_json,status,created_at,updated_at) VALUES (?,?,?,'ben@example.test','website','A synthetic project summary for owner metrics.','[]','[]','ready',0,0,'5k-10k','flexible','[]',3,'MEDIUM','4-6 weeks','[]','INQUIRY',?,?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          ids.workspace,
+          "Ben Studio",
+          Date.parse("2026-01-02T00:00:00Z"),
+          Date.parse("2026-01-02T00:00:00Z"),
+        ),
+      database.prepare("UPDATE projects SET status='ACTIVE' WHERE id=?").bind(ids.project),
+      database
+        .prepare(
+          "INSERT INTO milestones (id,project_id,title,position,status) VALUES (?,?,?,0,'READY_FOR_REVIEW')",
+        )
+        .bind(ids.milestone, ids.project, "Review"),
+    ]);
+    const summary = await app.request(
+      `/api/admin/summary?workspaceId=${ids.workspace}`,
+      request("GET", owner),
+      env,
+    );
+    expect(summary.status).toBe(200);
+    expect(await summary.json()).toMatchObject({
+      conversion: { total: 2, converted: 1, percent: 50 },
+      activeProjects: 1,
+      pendingMilestoneReviews: 1,
+      leadStatuses: { INQUIRY: 1, CLIENT_CREATED: 1 },
+    });
+    const clients = await app.request(
+      `/api/admin/clients?workspaceId=${ids.workspace}&status=ACTIVE&search=Client&createdFrom=2026-01-01&limit=1`,
+      request("GET", owner),
+      env,
+    );
+    expect(clients.status).toBe(200);
+    expect(
+      (await clients.json<{ items: { id: string }[] }>()).items.map((item) => item.id),
+    ).toEqual([ids.client]);
+    const projects = await app.request(
+      `/api/admin/projects?workspaceId=${ids.workspace}&status=ACTIVE&search=Engagement&limit=1`,
+      request("GET", owner),
+      env,
+    );
+    expect(projects.status).toBe(200);
+    expect(
+      (await projects.json<{ items: { id: string }[] }>()).items.map((item) => item.id),
+    ).toEqual([ids.project]);
+    expect(
+      (
+        await app.request(
+          `/api/admin/summary?workspaceId=${crypto.randomUUID()}`,
+          request("GET", owner),
+          env,
+        )
+      ).status,
+    ).toBe(403);
+  });
+
+  it("lists project aggregates with one D1 query independent of page size", async () => {
+    const another = crypto.randomUUID();
+    await database
+      .prepare(
+        "INSERT INTO projects (id,workspace_id,client_id,name,status) VALUES (?,?,?,'Second engagement','DRAFT')",
+      )
+      .bind(another, ids.workspace, ids.client)
+      .run();
+    let count = 0;
+    const counted = {
+      prepare: (query: string) => {
+        count += 1;
+        return database.prepare(query);
+      },
+    } as D1Database;
+    const first = await listProjects({ database: counted, workspaceId: ids.workspace, limit: 1 });
+    expect(count).toBe(1);
+    expect(first.items).toHaveLength(1);
+    expect(first.nextCursor).toBeTruthy();
+    count = 0;
+    const all = await listProjects({ database: counted, workspaceId: ids.workspace, limit: 100 });
+    expect(count).toBe(1);
+    expect(all.items).toHaveLength(2);
+  });
+
+  it("pages client ties without duplicate rows and enforces the collection bound", async () => {
+    const newer = crypto.randomUUID();
+    await database
+      .prepare(
+        "INSERT INTO clients (id,workspace_id,name,primary_email,status,created_at,updated_at) VALUES (?,?,?,'newer@example.test','ACTIVE',?,?)",
+      )
+      .bind(newer, ids.workspace, "Newer Client", 2_000_000_000_000, 2_000_000_000_000)
+      .run();
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const path = `/api/admin/clients?workspaceId=${ids.workspace}&limit=1`;
+    const first = await app.request(path, request("GET", owner), env);
+    const page = await first.json<{ items: { id: string }[]; nextCursor: string }>();
+    expect(page.items.map((item) => item.id)).toEqual([newer]);
+    const second = await app.request(
+      `${path}&cursor=${encodeURIComponent(page.nextCursor)}`,
+      request("GET", owner),
+      env,
+    );
+    expect((await second.json<{ items: { id: string }[] }>()).items.map((item) => item.id)).toEqual(
+      [ids.client],
+    );
+    expect(
+      (
+        await app.request(
+          `/api/admin/clients?workspaceId=${ids.workspace}&limit=101`,
+          request("GET", owner),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it("returns zero conversion for an empty inquiry cohort", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const response = await app.request(
+      `/api/admin/summary?workspaceId=${ids.workspace}`,
+      request("GET", owner),
+      env,
+    );
+    expect(await response.json()).toMatchObject({
+      conversion: { total: 0, converted: 0, percent: 0 },
+      activeProjects: 0,
+      pendingMilestoneReviews: 0,
+    });
+  });
+
+  it("keeps collections and aggregates separate even for an owner of two workspaces", async () => {
+    const secondWorkspace = crypto.randomUUID();
+    const secondClient = crypto.randomUUID();
+    const secondProject = crypto.randomUUID();
+    await database.batch([
+      database
+        .prepare(
+          "INSERT INTO workspaces (id,owner_user_id,name,slug) VALUES (?,?,'Second Studio','second-studio')",
+        )
+        .bind(secondWorkspace, ids.owner),
+      database
+        .prepare("INSERT INTO workspace_members (workspace_id,user_id,role) VALUES (?,?,'OWNER')")
+        .bind(secondWorkspace, ids.owner),
+      database
+        .prepare(
+          "INSERT INTO clients (id,workspace_id,name,primary_email,status) VALUES (?,?,?,'other@example.test','ACTIVE')",
+        )
+        .bind(secondClient, secondWorkspace, "Other Client"),
+      database
+        .prepare(
+          "INSERT INTO projects (id,workspace_id,client_id,name,status) VALUES (?,?,?,'Other Project','ACTIVE')",
+        )
+        .bind(secondProject, secondWorkspace, secondClient),
+    ]);
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const first = await app.request(
+      `/api/admin/summary?workspaceId=${ids.workspace}`,
+      request("GET", owner),
+      env,
+    );
+    const second = await app.request(
+      `/api/admin/summary?workspaceId=${secondWorkspace}`,
+      request("GET", owner),
+      env,
+    );
+    expect(await first.json()).toMatchObject({ activeProjects: 0 });
+    expect(await second.json()).toMatchObject({ activeProjects: 1 });
+    const projects = await app.request(
+      `/api/admin/projects?workspaceId=${ids.workspace}&search=Other`,
+      request("GET", owner),
+      env,
+    );
+    expect((await projects.json<{ items: unknown[] }>()).items).toEqual([]);
+    const clients = await app.request(
+      `/api/admin/clients?workspaceId=${ids.workspace}&search=Other`,
+      request("GET", owner),
+      env,
+    );
+    expect((await clients.json<{ items: unknown[] }>()).items).toEqual([]);
+  });
+
+  it("records standalone client and milestone creation without duplicate or failed-operation events", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await app.request(
+      "/api/admin/clients",
+      request("POST", owner, {
+        workspaceId: ids.workspace,
+        name: "New Synthetic Client",
+        primaryEmail: "new@example.test",
+      }),
+      env,
+    );
+    expect(client.status).toBe(201);
+    const milestone = await app.request(
+      `/api/admin/projects/${ids.project}/milestones`,
+      request("POST", owner, {
+        workspaceId: ids.workspace,
+        title: "Plan",
+        position: 0,
+      }),
+      env,
+    );
+    expect(milestone.status).toBe(201);
+    const duplicate = await app.request(
+      `/api/admin/projects/${ids.project}/milestones`,
+      request("POST", owner, {
+        workspaceId: ids.workspace,
+        title: "Duplicate",
+        position: 0,
+      }),
+      env,
+    );
+    expect(duplicate.status).not.toBe(201);
+    const events = await database
+      .prepare(
+        "SELECT event_type, COUNT(*) AS total FROM activity_events WHERE workspace_id=? AND event_type IN ('CLIENT_CREATED','MILESTONE_CREATED') GROUP BY event_type ORDER BY event_type",
+      )
+      .bind(ids.workspace)
+      .all<{ event_type: string; total: number }>();
+    expect(events.results).toEqual([
+      { event_type: "CLIENT_CREATED", total: 1 },
+      { event_type: "MILESTONE_CREATED", total: 1 },
+    ]);
+  });
   it("enforces delivery gates and writes completion activity atomically", async () => {
     const app = createApp();
     const owner = await cookie(ids.owner);
@@ -196,6 +440,17 @@ describe("project operations", () => {
         .bind(ids.project)
         .first(),
     ).toEqual({ event_type: "PROJECT_COMPLETED" });
+    const events = await database
+      .prepare(
+        "SELECT event_type FROM activity_events WHERE project_id=? AND event_type IN ('PROJECT_ACTIVATED','PROJECT_DELIVERED','PROJECT_COMPLETED') ORDER BY created_at, id",
+      )
+      .bind(ids.project)
+      .all<{ event_type: string }>();
+    expect(events.results.map((event) => event.event_type).sort()).toEqual([
+      "PROJECT_ACTIVATED",
+      "PROJECT_COMPLETED",
+      "PROJECT_DELIVERED",
+    ]);
   });
 
   it("permits the revision loop only for an assigned client and conceals foreign projects", async () => {
