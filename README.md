@@ -158,3 +158,9 @@ documented in [the P5-02 owner-discovery guide](docs/PHASE5-OWNER-DISCOVERY.md).
   configuration deliberately uses one worker to keep Worker processes and browser servers stable.
 
 Do not commit `.env`, `.dev.vars`, database exports, SQLite files, tokens, or customer records.
+
+## Command to view local magic link on terminal
+
+```sh
+pnpm --filter @clientflow/api exec wrangler d1 execute DB --local --env local --json --command "SELECT * FROM e2e_email_outbox ORDER BY created_at DESC LIMIT 3;"
+```
