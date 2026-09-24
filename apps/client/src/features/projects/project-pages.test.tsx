@@ -67,9 +67,17 @@ beforeEach(() => {
 
 describe("client project pages", () => {
   it("renders the empty project dashboard after its loading state", async () => {
-    vi.mocked(projectApi.clientProjects).mockResolvedValue({ items: [], nextCursor: null });
+    let finishProjects!: () => void;
+    vi.mocked(projectApi.clientProjects).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishProjects = () => resolve({ items: [], nextCursor: null });
+        }),
+    );
     renderPage("/projects", <ProjectListPage />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading projects");
+    expect(screen.getByRole("status")).toHaveTextContent("Checking your secure session");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Loading projects"));
+    finishProjects();
     expect(await screen.findByText("No assigned projects")).toBeVisible();
   });
 

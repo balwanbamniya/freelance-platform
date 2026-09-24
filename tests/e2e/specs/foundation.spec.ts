@@ -29,6 +29,11 @@ test("client shell renders its root and protects authenticated SPA deep links", 
   const fallbackResponse = await page.goto(`${targets.client}/projects/synthetic-project`);
   expect(fallbackResponse?.status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Sign in to ClientFlow" })).toBeVisible();
+
+  const projectsResponse = await page.goto(`${targets.client}/projects`);
+  expect(projectsResponse?.status()).toBe(200);
+  await expect(page).toHaveURL(`${targets.client}/login`);
+  await expect(page.getByRole("heading", { name: "Sign in to ClientFlow" })).toBeVisible();
 });
 
 for (const frontend of ["start", "client"] as const) {

@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
+    "build:production": "VITE_API_URL=https://api.balwanbamniya.xyz VITE_TURNSTILE_SITE_KEY=0x4AAAAAAEyZt_zPGjTWwphs vite build",
     "preview": "vite preview",
-    "deploy": "VITE_API_URL=https://api.balwanbamniya.xyz pnpm run build && wrangler deploy",
-    "deploy:dry-run": "VITE_API_URL=https://api.balwanbamniya.xyz pnpm run build && wrangler deploy --dry-run",
+    "deploy": "pnpm run build:production && wrangler deploy",
+    "deploy:dry-run": "pnpm run build:production && wrangler deploy --dry-run",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"

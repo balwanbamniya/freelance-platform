@@ -57,12 +57,20 @@ function projectTabClassName({ isActive }: { isActive: boolean }) {
 export function DashboardPage() {
   return (
     <ClientGuard>
-      <ProjectListPage dashboard />
+      <ProjectListContent dashboard />
     </ClientGuard>
   );
 }
 
-export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) {
+export function ProjectListPage() {
+  return (
+    <ClientGuard>
+      <ProjectListContent />
+    </ClientGuard>
+  );
+}
+
+function ProjectListContent({ dashboard = false }: { dashboard?: boolean }) {
   const projects = useInfiniteQuery({
     queryKey: projectKeys.all,
     queryFn: ({ pageParam }) => clientProjects(pageParam),
