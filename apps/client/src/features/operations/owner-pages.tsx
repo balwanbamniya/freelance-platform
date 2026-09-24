@@ -1,10 +1,16 @@
 import { Button, EmptyState, Input, Progress, Textarea } from "@clientflow/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useSession } from "../auth/auth-query";
 import { ClientAccessForm } from "../client-access/client-access-form";
 import { OwnerFilesPanel } from "../files/project-files";
 import { OwnerGuard } from "../leads/owner-guard";
+import {
+  CollectionFiltersForm,
+  CollectionPages,
+  useCollectionControls,
+} from "../owner-discovery/collection-controls";
 import {
   addOwnerComment,
   createOwnerClient,
@@ -46,10 +52,11 @@ function ErrorMessage({ error }: { error: Error | null }) {
 
 function Clients() {
   const workspaceId = useWorkspace();
+  const controls = useCollectionControls();
   const queryClient = useQueryClient();
   const clients = useQuery({
-    queryKey: ownerKeys.clients(workspaceId),
-    queryFn: () => ownerClients(workspaceId),
+    queryKey: ownerKeys.clients(workspaceId, controls.filters, controls.cursor),
+    queryFn: () => ownerClients(workspaceId, controls.filters, controls.cursor),
     enabled: Boolean(workspaceId),
   });
   const create = useMutation({
@@ -64,7 +71,7 @@ function Clients() {
     },
     onSuccess: (_, form) => {
       form.reset();
-      return queryClient.invalidateQueries({ queryKey: ownerKeys.clients(workspaceId) });
+      return queryClient.invalidateQueries({ queryKey: ownerKeys.clientsBase(workspaceId) });
     },
   });
   if (clients.isPending) return <p role="status">Loading clients…</p>;
@@ -72,6 +79,12 @@ function Clients() {
   return (
     <section className="admin-stack">
       <h1>Clients</h1>
+      <CollectionFiltersForm
+        label="Clients"
+        filters={controls.filters}
+        onApply={controls.apply}
+        statuses={["ACTIVE", "ARCHIVED"]}
+      />
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -89,9 +102,9 @@ function Clients() {
         </Button>
         <ErrorMessage error={create.error} />
       </form>
-      {clients.data.length ? (
+      {clients.data.items.length ? (
         <ul className="lead-list">
-          {clients.data.map((client) => (
+          {clients.data.items.map((client) => (
             <li key={client.id}>
               <Link to={`/admin/clients/${client.id}`}>{client.name}</Link>
             </li>
@@ -99,10 +112,17 @@ function Clients() {
         </ul>
       ) : (
         <EmptyState
-          title="No clients yet"
-          description="Create a client before creating an engagement."
+          title="No matching clients"
+          description="Adjust filters or create a client before creating an engagement."
         />
       )}
+      <CollectionPages
+        label="Client"
+        page={controls.page}
+        nextCursor={clients.data.nextCursor}
+        previous={controls.previous}
+        next={controls.next}
+      />
     </section>
   );
 }
@@ -114,17 +134,73 @@ export function OwnerClientsPage() {
   );
 }
 
-function Projects() {
-  const workspaceId = useWorkspace();
-  const queryClient = useQueryClient();
-  const projects = useQuery({
-    queryKey: ownerKeys.projects(workspaceId),
-    queryFn: () => ownerProjects(workspaceId),
+function ClientPicker({ workspaceId }: { workspaceId: string }) {
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
+  const clients = useInfiniteQuery({
+    queryKey: [...ownerKeys.clientsBase(workspaceId), "picker", search],
+    queryFn: ({ pageParam }) =>
+      ownerClients(
+        workspaceId,
+        { status: "ACTIVE", ...(search.trim().length >= 2 ? { search: search.trim() } : {}) },
+        pageParam,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(workspaceId),
   });
-  const clients = useQuery({
-    queryKey: ownerKeys.clients(workspaceId),
-    queryFn: () => ownerClients(workspaceId),
+  const options = clients.data?.pages.flatMap((page) => page.items) ?? [];
+  const selectedVisible = selected && options.some((client) => client.id === selected.id);
+  return (
+    <div>
+      <label htmlFor="client-picker-search">Find by name</label>
+      <Input
+        id="client-picker-search"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <label htmlFor="project-client">Client</label>
+      <select
+        id="project-client"
+        name="clientId"
+        required
+        value={selected?.id ?? ""}
+        onChange={(event) => {
+          const match = options.find((client) => client.id === event.target.value);
+          setSelected(match ? { id: match.id, name: match.name } : null);
+        }}
+      >
+        <option value="">Choose client</option>
+        {selected && !selectedVisible ? <option value={selected.id}>{selected.name}</option> : null}
+        {options.map((client) => (
+          <option key={client.id} value={client.id}>
+            {client.name}
+          </option>
+        ))}
+      </select>
+      {clients.isError ? <p role="alert">Unable to load clients.</p> : null}
+      {clients.hasNextPage ? (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={clients.isFetchingNextPage}
+          onClick={() => clients.fetchNextPage()}
+        >
+          More clients
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function Projects() {
+  const workspaceId = useWorkspace();
+  const controls = useCollectionControls();
+  const [pickerVersion, setPickerVersion] = useState(0);
+  const queryClient = useQueryClient();
+  const projects = useQuery({
+    queryKey: ownerKeys.projects(workspaceId, controls.filters, controls.cursor),
+    queryFn: () => ownerProjects(workspaceId, controls.filters, controls.cursor),
     enabled: Boolean(workspaceId),
   });
   const create = useMutation({
@@ -142,30 +218,28 @@ function Projects() {
     },
     onSuccess: (_, form) => {
       form.reset();
-      return queryClient.invalidateQueries({ queryKey: ownerKeys.projects(workspaceId) });
+      setPickerVersion((value) => value + 1);
+      return queryClient.invalidateQueries({ queryKey: ownerKeys.projectsBase(workspaceId) });
     },
   });
-  if (projects.isPending || clients.isPending) return <p role="status">Loading projects…</p>;
-  if (projects.isError || clients.isError)
-    return <p role="alert">Unable to load project operations.</p>;
+  if (projects.isPending) return <p role="status">Loading projects…</p>;
+  if (projects.isError) return <p role="alert">Unable to load project operations.</p>;
   return (
     <section className="admin-stack">
       <h1>Projects</h1>
+      <CollectionFiltersForm
+        label="Projects"
+        filters={controls.filters}
+        onApply={controls.apply}
+        statuses={["DRAFT", "ACTIVE", "DELIVERED", "COMPLETED", "ARCHIVED"]}
+      />
       <form
         onSubmit={(event) => {
           event.preventDefault();
           create.mutate(event.currentTarget);
         }}
       >
-        <label htmlFor="project-client">Client</label>
-        <select id="project-client" name="clientId" required>
-          <option value="">Choose client</option>
-          {clients.data.map((client) => (
-            <option key={client.id} value={client.id}>
-              {client.name}
-            </option>
-          ))}
-        </select>
+        <ClientPicker key={pickerVersion} workspaceId={workspaceId} />
         <label htmlFor="project-name">Project name</label>
         <Input id="project-name" name="name" required />
         <label htmlFor="project-description">Description</label>
@@ -197,6 +271,13 @@ function Projects() {
           description="Create an engagement for an active client."
         />
       )}
+      <CollectionPages
+        label="Project"
+        page={controls.page}
+        nextCursor={projects.data.nextCursor}
+        previous={controls.previous}
+        next={controls.next}
+      />
     </section>
   );
 }
@@ -427,7 +508,8 @@ function ProjectDetail() {
   const invalidate = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) }),
-      queryClient.invalidateQueries({ queryKey: ownerKeys.projects(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: ownerKeys.projectsBase(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: ownerKeys.summary(workspaceId) }),
     ]);
   const update = useMutation({
     mutationFn: (form: HTMLFormElement) => {
@@ -626,7 +708,7 @@ function ClientDetail() {
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ownerKeys.client(workspaceId, clientId) }),
-        queryClient.invalidateQueries({ queryKey: ownerKeys.clients(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: ownerKeys.clientsBase(workspaceId) }),
       ]),
   });
   if (client.isPending) return <p role="status">Loading client…</p>;

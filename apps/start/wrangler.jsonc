@@ -15,6 +15,10 @@
     "staging": {
       "name": "clientflow-start-staging",
       "routes": []
+    },
+    "demo": {
+      "name": "clientflow-start-demo",
+      "routes": []
     }
   }
 }

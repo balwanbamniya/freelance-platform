@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { e2eTarget, targets } from "../fixtures/foundation";
 import { phase2Ids, phase2Tokens } from "../fixtures/local-phase2";
@@ -17,17 +18,15 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   browser,
 }) => {
   test.setTimeout(90_000);
-  const retrySuffix = e2eTarget === "local" && test.info().retry > 0 ? ` ${test.info().retry}` : "";
+  const localRun = `${Date.now()}-${test.info().retry}`;
   const contactName =
-    e2eTarget === "staging" ? "Phase 4 Staging Client" : `${phase3.contactName}${retrySuffix}`;
+    e2eTarget === "staging" ? "Phase 4 Staging Client" : `${phase3.contactName} ${localRun}`;
   const clientEmail =
     e2eTarget === "staging"
       ? "phase4-staging-client@example.test"
-      : phase3.email.replace("@", `${test.info().retry}@`);
+      : `phase3-client-${localRun}@example.test`;
   const proposalTitle =
-    e2eTarget === "local" && test.info().retry > 0
-      ? `${phase3.proposalTitle} ${test.info().retry}`
-      : phase3.proposalTitle;
+    e2eTarget === "local" ? `${phase3.proposalTitle} ${localRun}` : phase3.proposalTitle;
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   if (e2eTarget === "local") {
@@ -106,6 +105,13 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   if (e2eTarget === "local") {
     await prospect.goto(readCapturedUrl(clientEmail, "proposal-ready"));
     await expect(prospect.getByRole("heading", { name: proposalTitle })).toBeVisible();
+    expect(
+      (
+        await new AxeBuilder({ page: prospect })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
     const accept = prospect.getByRole("button", { name: "Accept proposal" });
     await expect(accept).toBeEnabled({ timeout: 20_000 });
     await accept.click();
@@ -123,6 +129,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   }
   await expect(prospect.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await prospect.getByRole("link", { name: new RegExp(proposalTitle) }).click();
+  await expect(prospect).toHaveURL(/\/projects\/[0-9a-f-]{36}(?:\/.*)?$/);
   const projectId = new URL(prospect.url()).pathname.split("/").filter(Boolean).at(-1);
   if (!projectId) throw new Error("Converted project ID was not exposed by the client route");
   await prospect.getByRole("link", { name: "Milestones" }).click();
@@ -149,7 +156,26 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   await owner.getByRole("button", { name: "Ready for review" }).click();
   await expect(owner.getByText(/Launch review · READY_FOR_REVIEW/)).toBeVisible();
 
+  const clientGetRequests: string[] = [];
+  if (e2eTarget === "local") {
+    prospect.on("request", (request) => {
+      if (request.method() === "GET" && request.url().includes(`/api/projects/${projectId}/`)) {
+        clientGetRequests.push(request.url());
+      }
+    });
+  }
   await prospect.reload();
+  await expect(prospect.getByLabel("Feedback for Launch review")).toBeVisible();
+  if (e2eTarget === "local") {
+    expect(clientGetRequests.filter((url) => url.endsWith("/milestones"))).toHaveLength(1);
+    expect(
+      (
+        await new AxeBuilder({ page: prospect })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+  }
   await prospect
     .getByLabel("Feedback for Launch review")
     .fill("Please make the mobile handoff notes clearer.");
@@ -195,8 +221,19 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   await owner.getByRole("button", { name: "Complete project" }).click();
   await expect(owner.getByText(/COMPLETED · 100% complete/)).toBeVisible();
 
+  clientGetRequests.length = 0;
   await prospect.goto(`${targets.client}/projects/${projectId}/files`);
   await expect(prospect.getByText("phase4-final-handoff.pdf", { exact: true })).toBeVisible();
+  if (e2eTarget === "local") {
+    expect(clientGetRequests.filter((url) => url.includes("/files"))).toHaveLength(1);
+    expect(
+      (
+        await new AxeBuilder({ page: prospect })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+          .analyze()
+      ).violations,
+    ).toEqual([]);
+  }
   const download = prospect.waitForEvent("download");
   await prospect.getByRole("button", { name: "Download phase4-final-handoff.pdf" }).click();
   await (await download).cancel();

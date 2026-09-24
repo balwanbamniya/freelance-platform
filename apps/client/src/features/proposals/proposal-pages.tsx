@@ -1,11 +1,20 @@
 import { Button, EmptyState, Input, Textarea } from "@clientflow/ui";
-import type { ProposalCreateCommand, ProposalUpdateCommand } from "@clientflow/validators";
+import {
+  type ProposalCreateCommand,
+  type ProposalUpdateCommand,
+  proposalStatuses,
+} from "@clientflow/validators";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useSession } from "../auth/auth-query";
 import { listLeads } from "../leads/lead-api";
 import { OwnerGuard } from "../leads/owner-guard";
+import {
+  CollectionFiltersForm,
+  CollectionPages,
+  useCollectionControls,
+} from "../owner-discovery/collection-controls";
 import {
   createProposal,
   getProposal,
@@ -248,14 +257,15 @@ function ProposalFields({
 
 function Proposals() {
   const currentWorkspaceId = workspaceId();
+  const controls = useCollectionControls();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [milestones, setMilestones] = useState<DraftMilestone[]>([
     { title: "", description: "", dueDate: "", position: 0 },
   ]);
   const proposals = useQuery({
-    queryKey: proposalKeys.list(currentWorkspaceId),
-    queryFn: () => listProposals(currentWorkspaceId),
+    queryKey: proposalKeys.list(currentWorkspaceId, controls.filters, controls.cursor),
+    queryFn: () => listProposals(currentWorkspaceId, controls.filters, controls.cursor),
     enabled: Boolean(currentWorkspaceId),
   });
   const leads = useQuery({
@@ -286,6 +296,12 @@ function Proposals() {
   return (
     <section className="admin-stack">
       <h1>Proposals</h1>
+      <CollectionFiltersForm
+        filters={controls.filters}
+        onApply={controls.apply}
+        statuses={proposalStatuses}
+        label="Proposals"
+      />
       <p>Prepare stable terms now. Sending and public review arrive in the next proposal phase.</p>
       <form
         onSubmit={(event) => {
@@ -319,8 +335,20 @@ function Proposals() {
           ))}
         </ul>
       ) : (
-        <EmptyState title="No proposals yet" description="Create a draft from a qualified lead." />
+        <EmptyState
+          title={
+            Object.keys(controls.filters).length ? "No matching proposals" : "No proposals yet"
+          }
+          description="Adjust filters or create a draft from a qualified lead."
+        />
       )}
+      <CollectionPages
+        label="Proposal"
+        page={controls.page}
+        nextCursor={proposals.data.nextCursor}
+        previous={controls.previous}
+        next={controls.next}
+      />
     </section>
   );
 }

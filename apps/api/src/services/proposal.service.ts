@@ -3,6 +3,11 @@ import { Conflict, InternalError, NotFound, ValidationError } from "../lib/error
 import { issueMagicLink } from "./auth.service";
 import type { EmailService } from "./email.service";
 import { serializeActivityMetadata } from "./inquiry.service";
+import {
+  appendCreatedDateFilters,
+  type CollectionFilters,
+  literalSearchPattern,
+} from "./owner-collection";
 
 type ProposalRow = {
   accepted_at: number | null;
@@ -190,34 +195,44 @@ function milestoneStatements(
   );
 }
 
-export async function listProposals(input: {
-  cursor?: string;
-  database: D1Database;
-  limit: number;
-  workspaceId: string;
-}) {
+export async function listProposals(
+  input: CollectionFilters & {
+    cursor?: string;
+    database: D1Database;
+    limit: number;
+    workspaceId: string;
+    status?: string;
+  },
+) {
   const cursor = input.cursor ? decodeCursor(input.cursor) : undefined;
-  const result = cursor
-    ? await input.database
-        .prepare(
-          `SELECT ${selectColumns} FROM proposals
-           INNER JOIN inquiries ON inquiries.id = proposals.inquiry_id
-            AND inquiries.workspace_id = proposals.workspace_id
-           WHERE proposals.workspace_id = ?
-             AND (proposals.created_at < ? OR (proposals.created_at = ? AND proposals.id < ?))
-           ORDER BY proposals.created_at DESC, proposals.id DESC LIMIT ?`,
-        )
-        .bind(input.workspaceId, cursor.createdAt, cursor.createdAt, cursor.id, input.limit + 1)
-        .all<ProposalRow>()
-    : await input.database
-        .prepare(
-          `SELECT ${selectColumns} FROM proposals
-           INNER JOIN inquiries ON inquiries.id = proposals.inquiry_id
-            AND inquiries.workspace_id = proposals.workspace_id
-           WHERE proposals.workspace_id = ? ORDER BY proposals.created_at DESC, proposals.id DESC LIMIT ?`,
-        )
-        .bind(input.workspaceId, input.limit + 1)
-        .all<ProposalRow>();
+  const clauses = ["proposals.workspace_id = ?"];
+  const bindings: unknown[] = [input.workspaceId];
+  if (input.status) {
+    clauses.push("proposals.status = ?");
+    bindings.push(input.status);
+  }
+  if (input.search) {
+    clauses.push(
+      "(lower(proposals.title) LIKE ? ESCAPE '!' OR lower(inquiries.contact_name) LIKE ? ESCAPE '!' OR lower(inquiries.company) LIKE ? ESCAPE '!')",
+    );
+    const pattern = literalSearchPattern(input.search);
+    bindings.push(pattern, pattern, pattern);
+  }
+  appendCreatedDateFilters("proposals.created_at", input, clauses, bindings);
+  if (cursor) {
+    clauses.push("(proposals.created_at < ? OR (proposals.created_at = ? AND proposals.id < ?))");
+    bindings.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  }
+  const result = await input.database
+    .prepare(
+      `SELECT ${selectColumns} FROM proposals
+     INNER JOIN inquiries ON inquiries.id = proposals.inquiry_id
+      AND inquiries.workspace_id = proposals.workspace_id
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY proposals.created_at DESC, proposals.id DESC LIMIT ?`,
+    )
+    .bind(...bindings, input.limit + 1)
+    .all<ProposalRow>();
   const rows = result.results.slice(0, input.limit);
   const last = rows.at(-1);
   return {
@@ -503,19 +518,40 @@ export async function resendProposal(input: {
 }
 
 export async function revokeProposal(input: {
+  actorUserId: string;
   database: D1Database;
   now?: number;
   proposalId: string;
   workspaceId: string;
 }) {
   const now = input.now ?? Date.now();
-  const result = await input.database
-    .prepare(
-      `UPDATE proposals SET status='REVOKED', revoked_at=?, updated_at=? WHERE id=? AND workspace_id=? AND status IN ('SENT','CHANGES_REQUESTED')`,
-    )
-    .bind(now, now, input.proposalId, input.workspaceId)
-    .run();
-  if (result.meta.changes !== 1)
+  const current = await loadProposal(input.database, input.workspaceId, input.proposalId);
+  const results = await input.database.batch([
+    input.database
+      .prepare(
+        `UPDATE proposals SET status='REVOKED', revoked_at=?, updated_at=? WHERE id=? AND workspace_id=? AND status IN ('SENT','CHANGES_REQUESTED')`,
+      )
+      .bind(now, now, input.proposalId, input.workspaceId),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_user_id,actor_type,event_type,metadata_json,created_at)
+       SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROPOSAL_REVOKED', ?, ? WHERE EXISTS (
+         SELECT 1 FROM proposals WHERE id=? AND workspace_id=? AND status='REVOKED' AND revoked_at=?
+       )`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        current.inquiry_id,
+        input.actorUserId,
+        serializeActivityMetadata({ proposalId: input.proposalId }),
+        now,
+        input.proposalId,
+        input.workspaceId,
+        now,
+      ),
+  ]);
+  if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
     throw new Conflict({
       code: "ILLEGAL_PROPOSAL_TRANSITION",
       message: "Only active proposals can be revoked.",
@@ -528,6 +564,7 @@ export async function revokeProposal(input: {
 }
 
 export async function reissueProposal(input: {
+  actorUserId: string;
   database: D1Database;
   now?: number;
   proposalId: string;
@@ -588,6 +625,23 @@ export async function reissueProposal(input: {
           now,
         ),
     ),
+    input.database
+      .prepare(
+        `INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_user_id,actor_type,event_type,metadata_json,created_at)
+       SELECT ?, ?, ?, ?, 'AUTHENTICATED', 'PROPOSAL_REISSUED', ?, ? WHERE EXISTS (
+         SELECT 1 FROM proposals WHERE id=? AND workspace_id=? AND status='DRAFT'
+       )`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.workspaceId,
+        current.inquiry_id,
+        input.actorUserId,
+        serializeActivityMetadata({ proposalId: id }),
+        now,
+        id,
+        input.workspaceId,
+      ),
   ]);
   if (result.some((entry) => entry.meta.changes !== 1)) throw new InternalError();
   return getProposal({ database: input.database, proposalId: id, workspaceId: input.workspaceId });

@@ -4,6 +4,10 @@ The operator release, recovery, onboarding, diagnostics, smoke, and cleanup proc
 in [`docs/PHASE2-OPERATIONS.md`](docs/PHASE2-OPERATIONS.md).
 Proposal capture, conversion retry and Phase 3 release controls are documented in
 [`docs/PHASE3-OPERATIONS.md`](docs/PHASE3-OPERATIONS.md).
+Owner collection, summary, and activity semantics plus the P5-02 release state are documented in
+[`docs/PHASE5-OWNER-DISCOVERY.md`](docs/PHASE5-OWNER-DISCOVERY.md).
+P5-03 accessibility, performance, and abuse evidence is documented in
+[`docs/PHASE5-HARDENING.md`](docs/PHASE5-HARDENING.md).
 
 ## Product choices
 
@@ -56,6 +60,7 @@ Do not add `--remote` to local commands.
 | ----------- | ------------------ | --------------- | ---------------------------- |
 | Local | `127.0.0.1` ports 5173, 5174 and 8787 | local Wrangler D1 state | Resend/auth secrets in ignored `.dev.vars` |
 | Staging | `clientflow-{start,client,api}-staging.balwanbstudio.workers.dev` | `clientflow-staging` | separate Resend key and auth secret |
+| Public demo | `clientflow-{start,api}-demo.balwanbstudio.workers.dev` | `clientflow-demo` | no auth, email, Turnstile or production secrets |
 | Production | `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and `api.balwanbamniya.xyz` | `clientflow-production` | separate private production secrets and Turnstile widget |
 
 Bindings and secrets belong only to `apps/api`:
@@ -71,6 +76,9 @@ Bindings and secrets belong only to `apps/api`:
   authentication rate-limit bindings. `INQUIRY_EMAIL_RATE_LIMIT` and `INQUIRY_IP_RATE_LIMIT` protect
   public lead writes. Their counters are location-scoped, not billing/accounting primitives;
   Turnstile, bounded bodies and strict validation remain independent abuse controls.
+- `UPLOAD_{USER,IP}_RATE_LIMIT` and `COMMENT_{USER,IP}_RATE_LIMIT` are separate 60-second
+  authenticated-write namespaces (uploads 10/user and 30/IP; comments 30/user and 60/IP).
+  A missing binding denies the write. The public read-only demo has no write bindings.
 
 `APP_ORIGINS`, `TURNSTILE_HOSTNAMES`, `VITE_API_URL` and `VITE_TURNSTILE_SITE_KEY` are public
 configuration.
@@ -100,6 +108,9 @@ configuration. Local and production use `SameSite=Lax`; the separate `workers.de
 require `SameSite=None; Secure`. Every cookie is HttpOnly, host-only (no `Domain`) and restricted to
 `Path=/`. Every auth route requires the exact client origin, so the separately allowed start origin
 cannot request, verify, inspect or terminate sessions.
+Every business write, including streamed file uploads, must send the exact configured `Origin`:
+`START_APP_ORIGIN` for inquiry/proposal operations and `CLIENT_APP_ORIGIN` for authenticated writes.
+Missing or foreign origins are rejected before D1, R2, or notification work.
 
 ## Deployment
 
@@ -157,6 +168,33 @@ pnpm --filter @clientflow/e2e run test:staging
 
 The staging E2E workflow performs the same check manually and after pushes to `main`; it has no
 Cloudflare credentials and cannot mutate resources.
+
+### Public read-only demo
+
+The demo is a separate Workers.dev deployment, not a production workspace. Its committed D1 binding
+is `clientflow-demo` (`bba5c821-4e0e-44a3-ac79-9488bc929993`) and its private API-only R2 bucket is
+`clientflow-files-demo`. The demo environment deliberately declares no auth, Resend, or Turnstile
+secrets and enables `DEMO_MODE=read-only`, which conceals every route except health/status and the
+redacted public overview.
+
+After reviewing the normal local quality gate, deploy in this order:
+
+```sh
+pnpm --filter @clientflow/api run deploy:demo:dry-run
+pnpm --filter @clientflow/start run deploy:demo:dry-run
+pnpm --filter @clientflow/api exec wrangler d1 migrations apply DB --remote --env demo
+pnpm --filter @clientflow/api run db:seed:demo
+pnpm --filter @clientflow/api run deploy:demo
+pnpm --filter @clientflow/start run deploy:demo
+pnpm --filter @clientflow/api run demo:artifacts:verify
+pnpm --filter @clientflow/e2e run test:demo
+pnpm --filter @clientflow/e2e run capture:demo
+```
+
+Review `docs/assets/demo/guided-workflow.png` before committing it. The seed resets only its fixed
+synthetic workspace in the separate demo database and overwrites only its fixed harmless R2 object;
+do not point either command at local, staging, or production. Do not add a public bucket domain,
+custom route, capture email mode, or interactive demo mutation without a new isolated reset design.
 
 ### Production migration and recovery gate
 

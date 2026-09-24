@@ -151,6 +151,42 @@ describe("owner proposal authoring", () => {
     expect((await list.json<{ items: { id: string }[] }>()).items).toEqual([
       expect.objectContaining({ id: proposal.id }),
     ]);
+    const filtered = await app.request(
+      `/api/admin/proposals?workspaceId=${ids.workspaceA}&status=DRAFT&search=Website&createdFrom=2026-01-01&createdTo=2026-01-02&limit=1`,
+      init("GET", auth),
+      env,
+    );
+    expect(filtered.status).toBe(200);
+    expect(
+      (await filtered.json<{ items: { id: string }[] }>()).items.map((item) => item.id),
+    ).toEqual([proposal.id]);
+    expect(
+      (
+        await app.request(
+          `/api/admin/proposals?workspaceId=${ids.workspaceA}&status=SENT`,
+          init("GET", auth),
+          env,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(
+          `/api/admin/proposals?workspaceId=${ids.workspaceA}&limit=101`,
+          init("GET", auth),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(
+          `/api/admin/proposals?workspaceId=${ids.workspaceB}`,
+          init("GET", auth),
+          env,
+        )
+      ).status,
+    ).toBe(403);
     const updated = await app.request(
       `/api/admin/proposals/${proposal.id}`,
       init(

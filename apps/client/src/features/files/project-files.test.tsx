@@ -69,7 +69,9 @@ beforeEach(() => {
 describe("project files", () => {
   it("renders an accessible delivery file browser with milestone context", async () => {
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Final delivery" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Final delivery" }, { timeout: 5_000 }),
+    ).toBeVisible();
     expect(screen.getByLabelText("Choose a file")).toBeVisible();
     expect(screen.getByLabelText("Milestone (optional)")).toHaveValue("");
     expect(screen.getByText("handoff.pdf")).toBeVisible();

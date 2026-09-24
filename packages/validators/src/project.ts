@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizedEmail, normalizedHttpUrl } from "./contact";
+import { ownerCollectionFields, validCreatedRange } from "./owner-collection";
 import { optionalText, requiredText } from "./text";
 
 export const entityId = z.string().uuid();
@@ -15,6 +16,21 @@ export const cursorQuery = z
     limit: z.coerce.number().int().min(1).max(100).default(20),
   })
   .strict();
+export const clientListQuery = z
+  .object({
+    ...ownerCollectionFields,
+    status: z.enum(["ACTIVE", "ARCHIVED"]).optional(),
+  })
+  .strict()
+  .refine(validCreatedRange, { path: ["createdTo"] });
+export const projectListQuery = z
+  .object({
+    ...ownerCollectionFields,
+    status: z.enum(["DRAFT", "ACTIVE", "DELIVERED", "COMPLETED", "ARCHIVED"]).optional(),
+    clientId: entityId.optional(),
+  })
+  .strict()
+  .refine(validCreatedRange, { path: ["createdTo"] });
 
 const optionalUrl = normalizedHttpUrl.optional();
 const optionalDate = z.number().int().positive().optional();

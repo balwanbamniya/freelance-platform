@@ -1,16 +1,20 @@
 import { Badge, Button, EmptyState } from "@clientflow/ui";
-import { useState } from "react";
+import { leadCollectionStatuses } from "@clientflow/validators";
 import { Link } from "react-router";
 import { useSession } from "../auth/auth-query";
+import {
+  CollectionFiltersForm,
+  CollectionPages,
+  useCollectionControls,
+} from "../owner-discovery/collection-controls";
 import { useLeads } from "./lead-query";
 import { OwnerGuard } from "./owner-guard";
 
 function Content() {
   const session = useSession();
   const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const cursor = cursors.at(-1);
-  const leads = useLeads(workspaceId, cursor);
+  const controls = useCollectionControls();
+  const leads = useLeads(workspaceId, controls.cursor, controls.filters);
   if (leads.isPending) return <p role="status">Loading leads…</p>;
   if (leads.isError)
     return (
@@ -19,18 +23,27 @@ function Content() {
         <Button onClick={() => leads.refetch()}>Try again</Button>
       </div>
     );
-  if (!leads.data.items.length && cursors.length === 1)
-    return (
-      <EmptyState title="No leads yet" description="New project inquiries will appear here." />
-    );
   return (
     <section className="admin-stack">
       <div>
         <p className="eyebrow">Owner console</p>
         <h1>Leads</h1>
       </div>
+      <CollectionFiltersForm
+        filters={controls.filters}
+        onApply={controls.apply}
+        statuses={leadCollectionStatuses}
+        label="Leads"
+      />
       {!leads.data.items.length ? (
-        <p>No more leads on this page.</p>
+        controls.page === 1 ? (
+          <EmptyState
+            title={Object.keys(controls.filters).length ? "No matching leads" : "No leads yet"}
+            description="Try different filters or wait for a new inquiry."
+          />
+        ) : (
+          <p>No more leads on this page.</p>
+        )
       ) : (
         <ul className="lead-list">
           {leads.data.items.map((lead) => (
@@ -49,25 +62,13 @@ function Content() {
           ))}
         </ul>
       )}
-      <nav className="pagination" aria-label="Lead pages">
-        <Button
-          variant="outline"
-          disabled={cursors.length === 1}
-          onClick={() => setCursors((value) => value.slice(0, -1))}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          disabled={!leads.data.nextCursor}
-          onClick={() =>
-            leads.data.nextCursor &&
-            setCursors((value) => [...value, leads.data.nextCursor ?? undefined])
-          }
-        >
-          Next
-        </Button>
-      </nav>
+      <CollectionPages
+        label="Lead"
+        page={controls.page}
+        nextCursor={leads.data.nextCursor}
+        previous={controls.previous}
+        next={controls.next}
+      />
     </section>
   );
 }

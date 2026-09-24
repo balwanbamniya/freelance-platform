@@ -1049,6 +1049,10 @@ R2 stores file bytes only; D1 metadata determines ownership and access.
 
 Activity is derived/audit history, not the source of truth for current state.
 
+Owner pipeline and review summaries also derive from current workspace-scoped inquiry, project,
+and milestone rows. All-time inquiry conversion counts current `CLIENT_CREATED` inquiries over all
+inquiries in the workspace; it does not count proposal revisions or activity events.
+
 Email delivery is side-effect infrastructure. A temporary email failure should not necessarily roll back an already valid business transaction; record/log the failure and allow retry where needed.
 
 ## 18. Testing Strategy

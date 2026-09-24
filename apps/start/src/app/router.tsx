@@ -1,18 +1,17 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { AppShell } from "../components/app-shell";
-import { HomePage } from "../features/home/home-page";
-import { InquiryPage } from "../features/inquiry/inquiry-page";
-import { InquirySuccessPage } from "../features/inquiry/inquiry-success-page";
 import { NotFoundPage } from "../features/not-found/not-found-page";
-import { ProposalPage } from "../features/proposal/proposal-page";
 
 export const router = createBrowserRouter([
   {
     Component: AppShell,
+    HydrateFallback: () => <p role="status">Loading page…</p>,
     children: [
       {
         path: "proposal/:token",
-        Component: ProposalPage,
+        lazy: async () => ({
+          Component: (await import("../features/proposal/proposal-page")).ProposalPage,
+        }),
       },
       {
         index: true,
@@ -20,15 +19,29 @@ export const router = createBrowserRouter([
       },
       {
         path: "start",
-        Component: HomePage,
+        lazy: async () => ({ Component: (await import("../features/home/home-page")).HomePage }),
       },
+      ...(import.meta.env.VITE_DEMO_MODE === "true"
+        ? [
+            {
+              path: "demo",
+              lazy: async () => ({
+                Component: (await import("../features/demo/demo-page")).DemoPage,
+              }),
+            },
+          ]
+        : []),
       {
         path: "inquiry",
-        Component: InquiryPage,
+        lazy: async () => ({
+          Component: (await import("../features/inquiry/inquiry-page")).InquiryPage,
+        }),
       },
       {
         path: "inquiry/success",
-        Component: InquirySuccessPage,
+        lazy: async () => ({
+          Component: (await import("../features/inquiry/inquiry-success-page")).InquirySuccessPage,
+        }),
       },
       {
         path: "*",

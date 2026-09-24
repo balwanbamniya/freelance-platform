@@ -9,7 +9,12 @@ import { LeadDetailPage } from "./lead-detail-page";
 import { LeadListPage } from "./lead-list-page";
 
 vi.mock("../auth/auth-api", () => ({ getSession: vi.fn() }));
-vi.mock("./lead-api", () => ({ listLeads: vi.fn(), getLead: vi.fn(), changeLeadStatus: vi.fn() }));
+vi.mock("./lead-api", () => ({
+  listLeads: vi.fn(),
+  getLead: vi.fn(),
+  leadActivity: vi.fn(),
+  changeLeadStatus: vi.fn(),
+}));
 
 const session = {
   authenticated: true as const,
@@ -77,6 +82,7 @@ function renderRoute(path: string, element: React.ReactNode) {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(authApi.getSession).mockResolvedValue(session);
+  vi.mocked(leadApi.leadActivity).mockResolvedValue({ items: [], nextCursor: null });
 });
 
 describe("owner lead pages", () => {
@@ -92,6 +98,44 @@ describe("owner lead pages", () => {
     renderRoute("/admin/leads", <LeadListPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Synthetic failure");
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("filters a collection and resets its cursor when filters change", async () => {
+    const user = userEvent.setup();
+    vi.mocked(leadApi.listLeads).mockImplementation(
+      async (_workspace, cursor, _filters) =>
+        ({
+          items: cursor
+            ? []
+            : [
+                {
+                  id: "lead-a",
+                  contactName: "Ada",
+                  company: null,
+                  projectType: "website",
+                  score: { complexity: "LOW" },
+                  status: "QUALIFIED",
+                },
+              ],
+          nextCursor: cursor ? null : "next-cursor",
+        }) as never,
+    );
+    renderRoute("/admin/leads", <LeadListPage />);
+    expect(await screen.findByText(/Ada/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() =>
+      expect(leadApi.listLeads).toHaveBeenCalledWith("workspace-a", "next-cursor", {}),
+    );
+    await user.type(screen.getByLabelText("Search leads"), "Ada");
+    await user.selectOptions(screen.getByLabelText("Status"), "QUALIFIED");
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() =>
+      expect(leadApi.listLeads).toHaveBeenCalledWith("workspace-a", undefined, {
+        search: "Ada",
+        status: "QUALIFIED",
+      }),
+    );
+    expect(screen.getByText("Page 1")).toBeVisible();
   });
 
   it("shows the brief and qualifies with scoped cache refresh", async () => {

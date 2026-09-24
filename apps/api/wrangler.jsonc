@@ -72,6 +72,26 @@
       "name": "PROPOSAL_ACTION_TOKEN_RATE_LIMIT",
       "namespace_id": "11007",
       "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "UPLOAD_USER_RATE_LIMIT",
+      "namespace_id": "11008",
+      "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "UPLOAD_IP_RATE_LIMIT",
+      "namespace_id": "11009",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "COMMENT_USER_RATE_LIMIT",
+      "namespace_id": "11010",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "COMMENT_IP_RATE_LIMIT",
+      "namespace_id": "11011",
+      "simple": { "limit": 60, "period": 60 }
     }
   ],
   "observability": {
@@ -136,6 +156,26 @@
           "name": "PROPOSAL_ACTION_TOKEN_RATE_LIMIT",
           "namespace_id": "11107",
           "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "UPLOAD_USER_RATE_LIMIT",
+          "namespace_id": "11108",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "UPLOAD_IP_RATE_LIMIT",
+          "namespace_id": "11109",
+          "simple": { "limit": 30, "period": 60 }
+        },
+        {
+          "name": "COMMENT_USER_RATE_LIMIT",
+          "namespace_id": "11110",
+          "simple": { "limit": 30, "period": 60 }
+        },
+        {
+          "name": "COMMENT_IP_RATE_LIMIT",
+          "namespace_id": "11111",
+          "simple": { "limit": 60, "period": 60 }
         }
       ],
       "d1_databases": [
@@ -204,6 +244,26 @@
           "name": "PROPOSAL_ACTION_TOKEN_RATE_LIMIT",
           "namespace_id": "11207",
           "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "UPLOAD_USER_RATE_LIMIT",
+          "namespace_id": "11208",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        {
+          "name": "UPLOAD_IP_RATE_LIMIT",
+          "namespace_id": "11209",
+          "simple": { "limit": 30, "period": 60 }
+        },
+        {
+          "name": "COMMENT_USER_RATE_LIMIT",
+          "namespace_id": "11210",
+          "simple": { "limit": 30, "period": 60 }
+        },
+        {
+          "name": "COMMENT_IP_RATE_LIMIT",
+          "namespace_id": "11211",
+          "simple": { "limit": 60, "period": 60 }
         }
       ],
       "d1_databases": [
@@ -219,6 +279,40 @@
         {
           "binding": "FILES",
           "bucket_name": "clientflow-files-staging"
+        }
+      ]
+    },
+    "demo": {
+      "name": "clientflow-api-demo",
+      "routes": [],
+      "secrets": {
+        "required": []
+      },
+      "vars": {
+        "APP_ORIGINS": "https://clientflow-start-demo.balwanbstudio.workers.dev",
+        "AUTH_COOKIE_SAME_SITE": "Lax",
+        "AUTH_COOKIE_SECURE": "true",
+        "CLIENT_APP_ORIGIN": "https://clientflow-start-demo.balwanbstudio.workers.dev",
+        "START_APP_ORIGIN": "https://clientflow-start-demo.balwanbstudio.workers.dev",
+        "DEMO_MODE": "read-only",
+        "DEMO_WORKSPACE_ID": "50000000-0000-4000-8000-000000000101",
+        "EMAIL_DELIVERY_MODE": "disabled",
+        "EMAIL_FROM": "ClientFlow Demo <no-reply@example.test>",
+        "TURNSTILE_HOSTNAMES": "clientflow-start-demo.balwanbstudio.workers.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "clientflow-demo",
+          "database_id": "bba5c821-4e0e-44a3-ac79-9488bc929993",
+          "migrations_dir": "../../migrations",
+          "remote": false
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "FILES",
+          "bucket_name": "clientflow-files-demo"
         }
       ]
     }

@@ -95,6 +95,112 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("owner lead workflow", () => {
+  it("combines literal search, status, UTC date, and cursor filters without crossing workspaces", async () => {
+    await insertInquiry("lead-percent", "workspace-a", now);
+    await database
+      .prepare(
+        "UPDATE inquiries SET contact_name='Ada % Studio', status='QUALIFIED' WHERE id='lead-percent'",
+      )
+      .run();
+    await database.prepare("UPDATE inquiries SET status='QUALIFIED' WHERE id='lead-a'").run();
+    const app = createApp();
+    const auth = await cookie("owner-a");
+    const path =
+      "/api/admin/leads?workspaceId=workspace-a&status=QUALIFIED&createdFrom=2026-01-01&createdTo=2026-01-02&limit=1";
+    const first = await app.request(path, init("GET", auth), env);
+    expect(first.status).toBe(200);
+    const page = await first.json<{ items: { id: string }[]; nextCursor: string }>();
+    expect(page.items).toHaveLength(1);
+    const second = await app.request(
+      `${path}&cursor=${encodeURIComponent(page.nextCursor)}`,
+      init("GET", auth),
+      env,
+    );
+    const next = await second.json<{ items: { id: string }[]; nextCursor: string | null }>();
+    expect(new Set([page.items[0]?.id, next.items[0]?.id])).toEqual(
+      new Set(["lead-a", "lead-percent"]),
+    );
+    expect(next.nextCursor).toBeNull();
+    const exclusiveEnd = await app.request(
+      "/api/admin/leads?workspaceId=workspace-a&createdFrom=2026-01-01&createdTo=2026-01-01",
+      init("GET", auth),
+      env,
+    );
+    expect((await exclusiveEnd.json<{ items: unknown[] }>()).items).toEqual([]);
+    const literal = await app.request(`${path}&search=%25%25`, init("GET", auth), env);
+    expect(
+      (await literal.json<{ items: { id: string }[] }>()).items.map((item) => item.id),
+    ).toEqual([]);
+    const matching = await app.request(
+      `${path}&search=${encodeURIComponent("% Studio")}`,
+      init("GET", auth),
+      env,
+    );
+    expect(
+      (await matching.json<{ items: { id: string }[] }>()).items.map((item) => item.id),
+    ).toEqual(["lead-percent"]);
+    expect(
+      (
+        await app.request(
+          "/api/admin/leads?workspaceId=workspace-a&limit=101",
+          init("GET", auth),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(
+          "/api/admin/leads?workspaceId=workspace-a&createdFrom=2026-01-01&createdTo=2025-12-31",
+          init("GET", auth),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await app.request("/api/admin/leads?workspaceId=workspace-b", init("GET", auth), env))
+        .status,
+    ).toBe(403);
+  });
+
+  it("pages lead events in tie order without exposing stored metadata", async () => {
+    await database.batch([
+      database
+        .prepare(
+          "INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_type,event_type,metadata_json,created_at) VALUES ('event-a','workspace-a','lead-a','PUBLIC','PROPOSAL_CHANGES_REQUESTED',?,?)",
+        )
+        .bind('{"note":"private synthetic note"}', now + 1),
+      database
+        .prepare(
+          "INSERT INTO activity_events (id,workspace_id,inquiry_id,actor_type,event_type,metadata_json,created_at) VALUES ('event-b','workspace-a','lead-a','PUBLIC','PROPOSAL_DECLINED','{}',?)",
+        )
+        .bind(now + 1),
+    ]);
+    const app = createApp();
+    const auth = await cookie("owner-a");
+    const path = "/api/admin/leads/lead-a/activity?workspaceId=workspace-a&limit=1";
+    const first = await app.request(path, init("GET", auth), env);
+    const firstBody = await first.text();
+    expect(firstBody).not.toContain("private synthetic note");
+    expect(firstBody).not.toContain("metadata");
+    const page = JSON.parse(firstBody) as { items: { id: string }[]; nextCursor: string };
+    expect(page.items[0]?.id).toBe("event-b");
+    const second = await app.request(
+      `${path}&cursor=${encodeURIComponent(page.nextCursor)}`,
+      init("GET", auth),
+      env,
+    );
+    expect((await second.json<{ items: { id: string }[] }>()).items[0]?.id).toBe("event-a");
+    expect(
+      (
+        await app.request(
+          "/api/admin/leads/lead-b/activity?workspaceId=workspace-a",
+          init("GET", auth),
+          env,
+        )
+      ).status,
+    ).toBe(404);
+  });
   it("lists with a stable cursor and returns the full scoped detail", async () => {
     await insertInquiry("lead-newer", "workspace-a", now + 1);
     const auth = await cookie("owner-a");

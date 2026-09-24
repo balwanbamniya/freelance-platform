@@ -74,6 +74,7 @@ function FileBrowser({
   const [milestoneId, setMilestoneId] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const files = useInfiniteQuery({
     queryKey: filesKey,
     queryFn: ({ pageParam }) => list(pageParam),
@@ -86,6 +87,7 @@ function FileBrowser({
       return;
     }
     setError(null);
+    setSuccess(null);
     setProgress(0);
     const next = new XMLHttpRequest();
     request.current = next;
@@ -94,6 +96,7 @@ function FileBrowser({
       setFile(null);
       setMilestoneId("");
       setProgress(null);
+      setSuccess("File uploaded.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: filesKey }),
         queryClient.invalidateQueries({ queryKey: [...filesKey.slice(0, -1), "activity"] }),
@@ -123,7 +126,10 @@ function FileBrowser({
         <Input
           id="project-file"
           accept="application/pdf,image/gif,image/jpeg,image/png,image/webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
-          onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
+          onChange={(event) => {
+            setFile(event.currentTarget.files?.[0] ?? null);
+            setSuccess(null);
+          }}
           type="file"
         />
         <label htmlFor="file-milestone">Milestone (optional)</label>
@@ -153,6 +159,7 @@ function FileBrowser({
           ) : null}
         </div>
         {error ? <p role="alert">{error}</p> : null}
+        {success ? <p role="status">{success}</p> : null}
       </form>
       {files.isPending ? <p role="status">Loading files…</p> : null}
       {files.isError ? <p role="alert">Unable to load files.</p> : null}

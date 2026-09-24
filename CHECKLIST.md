@@ -595,17 +595,20 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p5-01) · **Depends on:** P3-04, P4-02.
 
-- [ ] Create representative synthetic owner/client/project/proposal/milestone/file/activity fixtures in isolated demo resources; disable real outbound email and production access.
+- [x] Create representative synthetic owner/client/project/proposal/milestone/file/activity fixtures in isolated demo resources; disable real outbound email and production access.
 
-- [ ] Provide a visitor entry and guided workflow explanation inside the existing product boundary; do not create a marketing app or copy the existing marketing site.
+- [x] Provide a visitor entry and guided workflow explanation inside the existing product boundary; do not create a marketing app or copy the existing marketing site.
 
-- [ ] Capture synthetic screenshots and document architecture, security boundaries, conversion behavior, tests and demo limitations for portfolio reviewers.
+- [x] Capture synthetic screenshots and document architecture, security boundaries, conversion behavior, tests and demo limitations for portfolio reviewers.
 
-- [ ] Test demo role restrictions, token handling and attempts to reach production resources; verify public source/artifacts contain no real client data or secrets.
+- [x] Test demo role restrictions, token handling and attempts to reach production resources; verify public source/artifacts contain no real client data or secrets.
 
 **Acceptance:** Visitors can understand the product through safe demo data and accurate evidence while all demo access remains separate from production.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Closed 2026-09-23. Deployed isolated `clientflow-api-demo` and
+`clientflow-start-demo` Workers with dedicated `clientflow-demo` D1 and `clientflow-files-demo` R2
+resources. The public read-only Playwright smoke, Worker/D1 isolation suite, artifact audit, and
+reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 <a id="p5-02"></a>
 
@@ -613,17 +616,17 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 [Plan and rationale](LONG-TERM-PLAN.md#p5-02) · **Depends on:** P1-04, P2-04, P3-04.
 
-- [ ] Add search/filtering to owner lead, proposal, client and project collections with bounded pagination and useful status/date filters.
+- [x] Add search/filtering to owner lead, proposal, client and project collections with bounded pagination and useful status/date filters.
 
-- [ ] Add useful owner summaries for lead conversion/pipeline, active projects and pending milestone reviews; define metric calculations and test synthetic boundary cases.
+- [x] Add useful owner summaries for lead conversion/pipeline, active projects and pending milestone reviews; define metric calculations and test synthetic boundary cases.
 
-- [ ] Review event completeness, safe audience-specific metadata and timeline pagination; add audit coverage for important previously uncovered operations.
+- [x] Review event completeness, safe audience-specific metadata and timeline pagination; add audit coverage for important previously uncovered operations.
 
-- [ ] Test cross-workspace collection/aggregate isolation, filter correctness, event ordering and query counts to avoid N+1 patterns.
+- [x] Test cross-workspace collection/aggregate isolation, filter correctness, event ordering and query counts to avoid N+1 patterns.
 
 **Acceptance:** The owner can locate work and trust scoped summaries; filtering and analytics cannot reveal another workspace or bypass collection limits.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Implemented and locally verified 2026-09-23. Four owner collections now have validated literal name/title search, status and UTC creation-date filters, stable cursor pages (20 default, 100 maximum), and a pageable client picker. An owner-only summary uses workspace-scoped business tables for all-time inquiry conversion, lead-status counts, active projects, and pending reviews. Proposal revoke/reissue, standalone client creation, project activation/delivery, and milestone creation write atomic audit events; owner lead activity is cursor-paged and metadata-redacted. `pnpm lint`, `pnpm typecheck`, `pnpm test` (77 Worker tests and 12 local Playwright passes, with the unrelated demo-only test skipped), `pnpm build`, `pnpm --filter @clientflow/db run db:check`, and `git diff --check` passed. Worker cases cover foreign workspace and cursors, filter/date boundaries, conversion edge cases, event ordering/failed transitions, and one-query project pages at sizes 1 and 100; local `EXPLAIN QUERY PLAN` confirms use of the new composite indexes. Migration `0014_owner_discovery_audit.sql` applied locally and to staging. The API and client staging Workers were deployed, a remote migration list has no pending files, and read-only staging Playwright smoke passed 5 checks. See [P5-02 evidence and metric contract](docs/PHASE5-OWNER-DISCOVERY.md). Authenticated staging owner smoke, CI/merge, production recovery point, production migration and deployment remain release gates; this checklist closure does not claim a production release.
 
 <a id="p5-03"></a>
 
@@ -633,15 +636,15 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 - [ ] Audit keyboard navigation, focus/error handling, accessible names, contrast and responsive layouts across the wizard, login, proposals, review and files; fix loading/empty/success/error inconsistencies.
 
-- [ ] Measure route bundles, duplicate requests, D1 query plans/counts and timeline/file performance; add route splitting and lazy admin components where useful, keeping Worker operations bounded.
+- [x] Measure route bundles, duplicate requests, D1 query plans/counts and timeline/file performance; add route splitting and lazy admin components where useful, keeping Worker operations bounded.
 
-- [ ] Review route/identity/IP rate limits for inquiries, login/verification, proposal actions, uploads and comments; test throttling, recovery and trusted-origin enforcement.
+- [x] Review route/identity/IP rate limits for inquiries, login/verification, proposal actions, uploads and comments; test throttling, recovery and trusted-origin enforcement.
 
-- [ ] Run regression checks for resource isolation, token leakage/caching, unsafe content rendering and secrets in logs, bundles or public artifacts; record findings and fixes.
+- [x] Run regression checks for resource isolation, token leakage/caching, unsafe content rendering and secrets in logs, bundles or public artifacts; record findings and fixes.
 
 **Acceptance:** Critical journeys pass accessibility and abuse checks; measured performance issues are resolved or documented with explicit acceptable limits and no security blockers remain.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Local hardening verified 2026-09-23; P5-03 remains open. Lazy start/client routes reduced shared entry gzip sizes from 154.36/161.69 KiB to 118.49/124.07 KiB; production-preview cold `/start` and `/login` loaded no proposal/owner chunk. The synthetic browser journey observed one milestone-list and one file-list GET; Worker tests held file/activity listing to one/two D1 statements at page sizes 1 and 100, with index use confirmed by `EXPLAIN QUERY PLAN`. Exact write-Origin enforcement and separate 60-second upload/comment user/IP limits fail closed; the demo has no write bindings. `pnpm lint`, `pnpm typecheck`, `pnpm build`, schema check, diff check, three staging dry-runs, root `pnpm test` (45 unit, 82 Worker, 15 local browser passes; one demo-only skip), then 83 Worker tests and targeted flagship browser checks after final cases all passed. Axe scans covered initial and revealed synthetic states; keyboard/error focus, 390px and simulated 200% entry checks passed. Public-artifact review found no secret signature or customer data in changed bundles/docs and visually inspected the synthetic demo screenshot. See [P5-03 evidence](docs/PHASE5-HARDENING.md). The accessibility line remains unchecked pending full manual keyboard/zoom/contrast/screen-reader review across all critical states. Staging publish stopped before any Worker changed because Wrangler lacks non-interactive Cloudflare authentication; authenticate outside the repo, then deploy API → start → client and run staging smoke plus authenticated synthetic checks. No production deployment was attempted.
 
 <a id="p5-04"></a>
 

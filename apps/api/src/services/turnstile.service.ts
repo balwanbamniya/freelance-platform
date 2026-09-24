@@ -13,11 +13,11 @@ type TurnstileResponse = {
 
 export type TurnstileVerificationInput = {
   expectedAction: string;
-  expectedHostnames: string;
+  expectedHostnames: string | undefined;
   fetcher?: typeof fetch;
   idempotencyKey: string;
   remoteIp?: string;
-  secret: string;
+  secret: string | undefined;
   token: string;
 };
 
@@ -56,6 +56,9 @@ function botVerificationFailed() {
 }
 
 async function verifyAttempt(input: TurnstileVerificationInput): Promise<TurnstileResponse> {
+  if (!input.secret) {
+    throw new ServiceUnavailable({ code: "VERIFICATION_UNAVAILABLE" });
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
 
@@ -90,6 +93,9 @@ async function verifyAttempt(input: TurnstileVerificationInput): Promise<Turnsti
 }
 
 export const verifyTurnstile: TurnstileVerification = async (input) => {
+  if (!input.secret || !input.expectedHostnames) {
+    throw new ServiceUnavailable({ code: "VERIFICATION_UNAVAILABLE" });
+  }
   const hostnames = allowedHostnames(input.expectedHostnames);
   let result: TurnstileResponse | undefined;
 

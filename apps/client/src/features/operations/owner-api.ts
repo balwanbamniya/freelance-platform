@@ -8,13 +8,19 @@ import type {
 } from "@clientflow/validators";
 import { apiClient } from "../../lib/api-client";
 import { expectJson } from "../../lib/api-response";
+import type { OwnerFilters } from "../owner-discovery/collection-controls";
 
 export const ownerKeys = {
   all: (workspaceId: string) => ["owner", workspaceId] as const,
-  clients: (workspaceId: string) => ["owner", workspaceId, "clients"] as const,
+  clientsBase: (workspaceId: string) => ["owner", workspaceId, "clients"] as const,
+  clients: (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) =>
+    [...ownerKeys.clientsBase(workspaceId), "list", filters, cursor ?? "first"] as const,
   client: (workspaceId: string, clientId: string) =>
     ["owner", workspaceId, "clients", clientId] as const,
-  projects: (workspaceId: string) => ["owner", workspaceId, "projects"] as const,
+  projectsBase: (workspaceId: string) => ["owner", workspaceId, "projects"] as const,
+  projects: (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) =>
+    [...ownerKeys.projectsBase(workspaceId), "list", filters, cursor ?? "first"] as const,
+  summary: (workspaceId: string) => ["owner", workspaceId, "summary"] as const,
   project: (workspaceId: string, projectId: string) =>
     ["owner", workspaceId, "projects", projectId] as const,
   milestones: (workspaceId: string, projectId: string) =>
@@ -27,11 +33,27 @@ export const ownerKeys = {
     ["owner", workspaceId, "projects", projectId, "files"] as const,
 };
 
-export const ownerClients = (workspaceId: string) =>
+export const ownerSummary = (workspaceId: string) =>
   expectJson(
-    apiClient.api.admin.clients.$get({ query: { workspaceId } }),
+    apiClient.api.admin.summary.$get({ query: { workspaceId } }),
+    "Unable to load owner summary.",
+  );
+
+export const ownerClients = (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) => {
+  const { status, ...rest } = filters;
+  return expectJson(
+    apiClient.api.admin.clients.$get({
+      query: {
+        workspaceId,
+        limit: "20",
+        ...rest,
+        ...(status ? { status: status as "ACTIVE" | "ARCHIVED" } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+    }),
     "Unable to load clients.",
   );
+};
 
 export const ownerClient = (workspaceId: string, clientId: string) =>
   expectJson(
@@ -51,11 +73,23 @@ export const updateOwnerClient = (clientId: string, command: ClientUpdateCommand
     "Unable to update client.",
   );
 
-export const ownerProjects = (workspaceId: string) =>
-  expectJson(
-    apiClient.api.admin.projects.$get({ query: { workspaceId, limit: "20" } }),
+export const ownerProjects = (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) => {
+  const { status, ...rest } = filters;
+  return expectJson(
+    apiClient.api.admin.projects.$get({
+      query: {
+        workspaceId,
+        limit: "20",
+        ...rest,
+        ...(status
+          ? { status: status as "DRAFT" | "ACTIVE" | "DELIVERED" | "COMPLETED" | "ARCHIVED" }
+          : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+    }),
     "Unable to load projects.",
   );
+};
 
 export const ownerProject = (workspaceId: string, projectId: string) =>
   expectJson(

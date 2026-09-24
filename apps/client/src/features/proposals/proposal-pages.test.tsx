@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +71,22 @@ describe("owner proposal pages", () => {
     expect(await screen.findByRole("heading", { name: "Proposals" })).toBeVisible();
     expect(screen.getByText("No proposals yet")).toBeVisible();
     expect(screen.getByRole("option", { name: "Ada · QUALIFIED" })).toBeVisible();
+  });
+
+  it("passes selected owner filters to the proposal query", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("No proposals yet");
+    await user.type(screen.getByLabelText("Search proposals"), "Website");
+    await user.selectOptions(screen.getByLabelText("Status"), "DRAFT");
+    await user.click(screen.getByRole("button", { name: "Apply filters" }));
+    await waitFor(() =>
+      expect(proposalApi.listProposals).toHaveBeenCalledWith(
+        session.workspaces[0]?.id,
+        { search: "Website", status: "DRAFT" },
+        undefined,
+      ),
+    );
   });
 
   it("submits a structured draft and refreshes the proposal list", async () => {

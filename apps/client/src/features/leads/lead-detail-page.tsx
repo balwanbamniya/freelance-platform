@@ -1,9 +1,10 @@
 import { Badge, Button } from "@clientflow/ui";
 import type { LeadStatus } from "@clientflow/validators";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { useSession } from "../auth/auth-query";
-import { changeLeadStatus } from "./lead-api";
+import { ownerKeys } from "../operations/owner-api";
+import { changeLeadStatus, leadActivity } from "./lead-api";
 import { leadKeys, useLead } from "./lead-query";
 import { OwnerGuard } from "./owner-guard";
 
@@ -22,11 +23,22 @@ function Content() {
   const queryClient = useQueryClient();
   const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
   const lead = useLead(workspaceId, leadId);
+  const activity = useInfiniteQuery({
+    queryKey: [...leadKeys.detail(workspaceId, leadId), "activity"],
+    queryFn: ({ pageParam }) => leadActivity(workspaceId, leadId, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(workspaceId && leadId),
+  });
   const mutation = useMutation({
     mutationFn: (status: LeadStatus) => changeLeadStatus(workspaceId, leadId, status),
     onSuccess: async (data) => {
       queryClient.setQueryData(leadKeys.detail(workspaceId, leadId), data);
       await queryClient.invalidateQueries({ queryKey: [...leadKeys.all(workspaceId), "list"] });
+      await queryClient.invalidateQueries({ queryKey: ownerKeys.summary(workspaceId) });
+      await queryClient.invalidateQueries({
+        queryKey: [...leadKeys.detail(workspaceId, leadId), "activity"],
+      });
     },
   });
   if (lead.isPending) return <p role="status">Loading lead…</p>;
@@ -106,15 +118,23 @@ function Content() {
       <section className="detail-card">
         <h2>Activity</h2>
         <ol className="activity-list">
-          {item.activity.map((event) => (
-            <li key={event.id}>
-              <strong>{event.eventType.replaceAll("_", " ")}</strong>
-              <time dateTime={new Date(event.createdAt).toISOString()}>
-                {new Date(event.createdAt).toLocaleString()}
-              </time>
-            </li>
-          ))}
+          {activity.data?.pages
+            .flatMap((page) => page.items)
+            .map((event) => (
+              <li key={event.id}>
+                <strong>{event.eventType.replaceAll("_", " ")}</strong>
+                <time dateTime={new Date(event.createdAt).toISOString()}>
+                  {new Date(event.createdAt).toLocaleString()}
+                </time>
+              </li>
+            ))}
         </ol>
+        {activity.isError ? <p role="alert">Unable to load activity.</p> : null}
+        {activity.hasNextPage ? (
+          <Button disabled={activity.isFetchingNextPage} onClick={() => activity.fetchNextPage()}>
+            More activity
+          </Button>
+        ) : null}
       </section>
     </article>
   );

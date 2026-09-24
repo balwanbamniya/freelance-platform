@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { entityId, workspaceIdQuery } from "./project";
+import { ownerCollectionFields, validCreatedRange } from "./owner-collection";
+import { entityId } from "./project";
 import { requiredText } from "./text";
 
 export const proposalStatuses = [
@@ -97,7 +98,7 @@ export type ProposalOwnerActionCommand = z.output<typeof proposalOwnerActionComm
 export type ProposalChangeRequestCommand = z.output<typeof proposalChangeRequestCommand>;
 export type ProposalDeclineCommand = z.output<typeof proposalDeclineCommand>;
 export type ProposalAcceptCommand = z.output<typeof proposalAcceptCommand>;
-export const proposalListQuery = workspaceIdQuery.extend({
-  cursor: z.string().min(1).max(512).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-});
+export const proposalListQuery = z
+  .object({ ...ownerCollectionFields, status: proposalStatus.optional() })
+  .strict()
+  .refine(validCreatedRange, { path: ["createdTo"] });

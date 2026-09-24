@@ -26,6 +26,9 @@ function ClientGuard({ children }: { children: React.ReactNode }) {
 type ActivityEventType = Awaited<ReturnType<typeof projectActivity>>["items"][number]["eventType"];
 const activityLabels: Record<ActivityEventType, string> = {
   PROJECT_CREATED: "Project created",
+  PROJECT_ACTIVATED: "Project activated",
+  PROJECT_DELIVERED: "Project delivered",
+  MILESTONE_CREATED: "Milestone planned",
   MILESTONE_STARTED: "Milestone started",
   MILESTONE_READY_FOR_REVIEW: "Milestone ready for review",
   MILESTONE_CHANGES_REQUESTED: "Changes requested",
@@ -209,6 +212,7 @@ export function ProjectMilestonesPage() {
           </article>
         ))}
         {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+        {mutation.isSuccess ? <p role="status">Milestone review updated.</p> : null}
       </section>
     </ClientGuard>
   );
@@ -269,6 +273,7 @@ export function ProjectFeedbackPage() {
             Send feedback
           </Button>
           {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+          {mutation.isSuccess ? <p role="status">Feedback sent.</p> : null}
         </form>
       </section>
     </ClientGuard>

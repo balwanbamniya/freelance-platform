@@ -1,19 +1,35 @@
-import type { ProposalCreateCommand, ProposalUpdateCommand } from "@clientflow/validators";
+import type {
+  ProposalCreateCommand,
+  ProposalStatus,
+  ProposalUpdateCommand,
+} from "@clientflow/validators";
 import { apiClient } from "../../lib/api-client";
 import { expectJson } from "../../lib/api-response";
+import type { OwnerFilters } from "../owner-discovery/collection-controls";
 
 export const proposalKeys = {
   all: (workspaceId: string) => ["owner", workspaceId, "proposals"] as const,
-  list: (workspaceId: string) => [...proposalKeys.all(workspaceId), "list"] as const,
+  list: (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) =>
+    [...proposalKeys.all(workspaceId), "list", filters, cursor ?? "first"] as const,
   detail: (workspaceId: string, proposalId: string) =>
     [...proposalKeys.all(workspaceId), "detail", proposalId] as const,
 };
 
-export const listProposals = (workspaceId: string) =>
-  expectJson(
-    apiClient.api.admin.proposals.$get({ query: { workspaceId, limit: "20" } }),
+export const listProposals = (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) => {
+  const { status, ...rest } = filters;
+  return expectJson(
+    apiClient.api.admin.proposals.$get({
+      query: {
+        workspaceId,
+        limit: "20",
+        ...rest,
+        ...(status ? { status: status as ProposalStatus } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+    }),
     "Unable to load proposals.",
   );
+};
 
 export const getProposal = (workspaceId: string, proposalId: string) =>
   expectJson(

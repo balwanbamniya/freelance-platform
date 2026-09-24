@@ -8,13 +8,13 @@ export type ProposalRateLimit = (
   key: string,
 ) => Promise<boolean>;
 
-export const cloudflareProposalRateLimit: ProposalRateLimit = async (context, scope, key) =>
-  (
-    await (scope === "ip"
+export const cloudflareProposalRateLimit: ProposalRateLimit = async (context, scope, key) => {
+  const binding =
+    scope === "ip"
       ? context.env.PROPOSAL_ACTION_IP_RATE_LIMIT
-      : context.env.PROPOSAL_ACTION_TOKEN_RATE_LIMIT
-    ).limit({ key: `proposal:${scope}:${key}` })
-  ).success;
+      : context.env.PROPOSAL_ACTION_TOKEN_RATE_LIMIT;
+  return binding ? (await binding.limit({ key: `proposal:${scope}:${key}` })).success : false;
+};
 
 export function proposalRequestIp(context: Context<AppEnv>) {
   return context.req.header("CF-Connecting-IP") ?? "local-development";

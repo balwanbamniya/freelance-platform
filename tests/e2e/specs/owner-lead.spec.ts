@@ -108,6 +108,15 @@ test("submits an inquiry and qualifies it in the owner console", async ({ page }
   await page.route(`${targets.api}/api/admin/leads/lead-e2e?**`, (route) =>
     route.fulfill({ body: JSON.stringify(detail()), contentType: "application/json" }),
   );
+  await page.route(`${targets.api}/api/admin/leads/lead-e2e/activity?**`, (route) =>
+    route.fulfill({
+      body: JSON.stringify({
+        items: detail().activity.map(({ metadata: _metadata, ...event }) => event),
+        nextCursor: null,
+      }),
+      contentType: "application/json",
+    }),
+  );
   await page.route(`${targets.api}/api/admin/leads/lead-e2e/status`, async (route) => {
     status = route.request().postDataJSON().status;
     await route.fulfill({ body: JSON.stringify(detail()), contentType: "application/json" });

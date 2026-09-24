@@ -753,6 +753,13 @@ API requirements:
 
 The security boundary is cleaner when the authenticated cookie is scoped only as broadly as necessary.
 
+For every business mutation, the API also verifies an exact `Origin` before route handling. Public
+inquiry/proposal writes use `START_APP_ORIGIN`; cookie-authenticated writes, including streamed
+uploads, use `CLIENT_APP_ORIGIN`. Authenticated file and comment writes consume separate per-user and
+edge-IP rate-limit bindings; no frontend or read-only demo deployment receives write bindings. These
+location-local counters are abuse controls, not globally exact quotas. Start and client feature
+routes are lazy-loaded so the cold prospect entry and login do not load proposal/owner feature chunks.
+
 The committed local `APP_ORIGINS` value is
 `http://127.0.0.1:5173,http://127.0.0.1:5174`. Before staging or production deployment,
 replace it with that environment's two exact frontend origins. Vite's API dev-server CORS is
@@ -892,6 +899,9 @@ Do not overload the activity table with operational debugging events.
 - avoid N+1 queries;
 - select only needed columns when helpful;
 - small Worker functions;
+- owner collections use workspace-scoped, bounded `(created_at DESC, id DESC)` cursor pages with
+  status/date indexes and literal name/title search; project progress is aggregated per page in
+  one D1 query, and owner metrics use fixed-count scoped aggregate queries;
 - direct R2/file streaming where appropriate.
 
 ### Frontend

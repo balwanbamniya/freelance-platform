@@ -110,6 +110,24 @@ afterEach(() => {
 });
 
 describe("public inquiry submission", () => {
+  it("requires the exact prospect origin before verification or persistence", async () => {
+    const turnstileVerification = vi.fn();
+    const app = createApp({
+      inquiry: {
+        turnstileVerification,
+      },
+    });
+    for (const rejected of [undefined, "http://127.0.0.1:5174", "https://foreign.example.test"]) {
+      const input = request({ brief, turnstileToken: "verified-token" });
+      if (rejected) (input.headers as Record<string, string>).Origin = rejected;
+      else delete (input.headers as Record<string, string>).Origin;
+      const response = await app.request("/api/inquiries", input, env);
+      expect(response.status).toBe(403);
+    }
+    expect(turnstileVerification).not.toHaveBeenCalled();
+    expect(await counts()).toEqual({ activities: 0, inquiries: 0 });
+  });
+
   it("creates one normalized inquiry and its public activity atomically", async () => {
     const response = await createTestApp().request(
       "/api/inquiries",

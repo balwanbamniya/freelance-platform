@@ -47,6 +47,13 @@ export const projects = sqliteTable(
       table.clientId,
       table.createdAt,
     ),
+    index("projects_workspace_status_created_at_id_idx").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    index("projects_workspace_created_at_id_idx").on(table.workspaceId, table.createdAt, table.id),
     check("projects_name_length_check", sql`length(${table.name}) between 1 and 160`),
     check(
       "projects_status_check",

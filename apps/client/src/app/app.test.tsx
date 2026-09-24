@@ -112,6 +112,19 @@ describe("client authentication shell", () => {
     expect(vi.mocked(authApi.requestMagicLink).mock.calls[0]?.[0]).toBe("owner@clientflow.test");
   });
 
+  it("announces and focuses a failed sign-in request", async () => {
+    const user = userEvent.setup();
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: false });
+    vi.mocked(authApi.requestMagicLink).mockRejectedValue(new Error("Unable to send a link."));
+    renderApp("/login");
+
+    await user.type(await screen.findByLabelText("Email address"), "owner@clientflow.test");
+    await user.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    const error = await screen.findByRole("alert");
+    expect(error).toHaveTextContent("Unable to send a link.");
+    await waitFor(() => expect(error).toHaveFocus());
+  });
+
   it("removes the token fragment, verifies once, and enters the owner session", async () => {
     const token = "a".repeat(43);
     window.history.replaceState({}, "", `/auth/verify#token=${token}`);

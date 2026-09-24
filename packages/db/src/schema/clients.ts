@@ -23,6 +23,13 @@ export const clients = sqliteTable(
     uniqueIndex("clients_id_workspace_unique").on(table.id, table.workspaceId),
     uniqueIndex("clients_workspace_primary_email_unique").on(table.workspaceId, table.primaryEmail),
     index("clients_workspace_created_at_idx").on(table.workspaceId, table.createdAt),
+    index("clients_workspace_status_created_at_id_idx").on(
+      table.workspaceId,
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
+    index("clients_workspace_created_at_id_idx").on(table.workspaceId, table.createdAt, table.id),
     check(
       "clients_primary_email_normalized_check",
       sql`${table.primaryEmail} = lower(trim(${table.primaryEmail}))`,
