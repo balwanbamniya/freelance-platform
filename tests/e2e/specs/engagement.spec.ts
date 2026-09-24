@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { targets } from "../fixtures/foundation";
-import { phase2Ids, phase2Tokens } from "../fixtures/local-phase2";
+import { seedIds, seedTokens } from "../fixtures/local-seed";
 
 test("owner and client complete a revision, approval, delivery, and completion journey", async ({
   browser,
@@ -9,10 +9,10 @@ test("owner and client complete a revision, approval, delivery, and completion j
   const ownerContext = await browser.newContext();
   const clientContext = await browser.newContext();
   await ownerContext.addCookies([
-    { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
+    { name: "clientflow_session", value: seedTokens.owner, url: targets.api },
   ]);
   await clientContext.addCookies([
-    { name: "clientflow_session", value: phase2Tokens.client, url: targets.api },
+    { name: "clientflow_session", value: seedTokens.client, url: targets.api },
   ]);
   const owner = await ownerContext.newPage();
   const client = await clientContext.newPage();
@@ -114,7 +114,7 @@ test("owner and client complete a revision, approval, delivery, and completion j
       fetch(`${api}/api/projects/${projectId}`, { credentials: "include" }).then(
         (response) => response.status,
       ),
-    { api: targets.api, projectId: phase2Ids.foreignProject },
+    { api: targets.api, projectId: seedIds.foreignProject },
   );
   expect(foreignStatus).toBe(404);
 
@@ -130,10 +130,10 @@ test("owner and client complete a revision, approval, delivery, and completion j
 test("project file controls remain keyboard reachable on mobile", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 } });
   await context.addCookies([
-    { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
+    { name: "clientflow_session", value: seedTokens.owner, url: targets.api },
   ]);
   const page = await context.newPage();
-  await page.goto(`${targets.client}/admin/projects/${phase2Ids.holdingProject}`);
+  await page.goto(`${targets.client}/admin/projects/${seedIds.holdingProject}`);
   await expect(page.getByLabel("Choose a file")).toBeVisible();
   await page.getByLabel("Choose a file").focus();
   await expect(page.getByLabel("Choose a file")).toBeFocused();

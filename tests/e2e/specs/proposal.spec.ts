@@ -1,21 +1,21 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { targets } from "../fixtures/foundation";
-import { phase2Ids, phase2Tokens } from "../fixtures/local-phase2";
-import { phase3, readCapturedUrl } from "../fixtures/local-phase3";
+import { proposalFixture, readCapturedUrl } from "../fixtures/local-proposal";
+import { seedIds, seedTokens } from "../fixtures/local-seed";
 
 test("inquiry converts through proposal acceptance and the milestone review loop", async ({
   browser,
 }) => {
   test.setTimeout(90_000);
   const localRun = `${Date.now()}-${test.info().retry}`;
-  const contactName = `${phase3.contactName} ${localRun}`;
+  const contactName = `${proposalFixture.contactName} ${localRun}`;
   const clientEmail = `phase3-client-${localRun}@example.test`;
-  const proposalTitle = `${phase3.proposalTitle} ${localRun}`;
+  const proposalTitle = `${proposalFixture.proposalTitle} ${localRun}`;
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   await ownerContext.addCookies([
-    { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
+    { name: "clientflow_session", value: seedTokens.owner, url: targets.api },
   ]);
   const prospectContext = await browser.newContext();
   const prospect = await prospectContext.newPage();
@@ -211,7 +211,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
       ),
     {
       api: targets.api,
-      foreignProject: phase2Ids.foreignProject,
+      foreignProject: seedIds.foreignProject,
     },
   );
   expect(foreignStatus).toBe(404);

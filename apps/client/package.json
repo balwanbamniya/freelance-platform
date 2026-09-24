@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@clientflow/api": "workspace:*",
-    "@clientflow/auth": "workspace:*",
     "@clientflow/ui": "workspace:*",
     "@clientflow/validators": "workspace:*",
     "@tanstack/react-query": "catalog:",

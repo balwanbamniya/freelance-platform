@@ -31,7 +31,6 @@
   "dependencies": {
     "@clientflow/auth": "workspace:*",
     "@clientflow/db": "workspace:*",
-    "@clientflow/types": "workspace:*",
     "@clientflow/validators": "workspace:*",
     "hono": "catalog:"
   },

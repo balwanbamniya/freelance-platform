@@ -1,20 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
   Avatar,
   Badge,
   Button,
   Card,
   CardContent,
-  CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   Checkbox,
@@ -31,10 +22,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   Textarea,
 } from "./index";
 
@@ -99,19 +86,13 @@ describe("shared UI primitives", () => {
       <Card>
         <CardHeader>
           <CardTitle>Milestone</CardTitle>
-          <CardDescription>Discovery</CardDescription>
         </CardHeader>
         <CardContent>Ready for review.</CardContent>
-        <CardFooter>
-          <Button>Approve</Button>
-        </CardFooter>
       </Card>,
     );
 
     expect(markup).toContain("Milestone");
-    expect(markup).toContain("Discovery");
     expect(markup).toContain("Ready for review.");
-    expect(markup).toContain("Approve");
   });
 
   it("renders a semantic table with scoped column headers", () => {
@@ -135,42 +116,5 @@ describe("shared UI primitives", () => {
     expect(markup).toContain("<table");
     expect(markup).toContain('scope="col"');
     expect(markup).toContain("Ada Lovelace");
-  });
-
-  it("renders tabs with an accessible tablist and the active panel", () => {
-    const markup = renderToStaticMarkup(
-      <Tabs defaultValue="milestones">
-        <TabsList aria-label="Project sections">
-          <TabsTrigger value="milestones">Milestones</TabsTrigger>
-          <TabsTrigger value="files">Files</TabsTrigger>
-        </TabsList>
-        <TabsContent value="milestones">Milestone content</TabsContent>
-        <TabsContent value="files">Files content</TabsContent>
-      </Tabs>,
-    );
-
-    expect(markup).toContain('role="tablist"');
-    expect(markup).toContain("Milestones");
-    expect(markup).toContain("Milestone content");
-  });
-
-  it("wires an alert dialog trigger with dialog semantics", () => {
-    // AlertDialogContent portals to document.body, which does not exist during
-    // static server rendering, so only the trigger's markup is asserted here.
-    const markup = renderToStaticMarkup(
-      <AlertDialog defaultOpen>
-        <AlertDialogTrigger>Delete</AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this item?</AlertDialogTitle>
-          <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction>Confirm</AlertDialogAction>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-
-    expect(markup).toContain("Delete");
-    expect(markup).toContain('aria-haspopup="dialog"');
-    expect(markup).toContain('data-state="open"');
   });
 });

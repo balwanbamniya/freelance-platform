@@ -472,7 +472,7 @@ describe("P3-03 atomic proposal conversion", () => {
   it("captures only synthetic local email and retries the configured one-shot failure", async () => {
     await database
       .prepare("UPDATE inquiries SET contact_email=? WHERE id=?")
-      .bind("phase3-failure@example.test", ids.inquiry)
+      .bind("capture-failure@example.test", ids.inquiry)
       .run();
     const converted = await acceptPublicProposal({
       database,
@@ -506,7 +506,7 @@ describe("P3-03 atomic proposal conversion", () => {
     expect(
       await database
         .prepare("SELECT count(*) count FROM e2e_email_outbox WHERE recipient_email=?")
-        .bind("phase3-failure@example.test")
+        .bind("capture-failure@example.test")
         .first<{ count: number }>(),
     ).toEqual({ count: 1 });
   });

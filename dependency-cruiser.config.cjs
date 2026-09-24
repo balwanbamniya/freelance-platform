@@ -69,15 +69,6 @@ module.exports = {
       to: { path: "^apps/" }
     },
     {
-      name: "types-has-no-canonical-contract-dependencies",
-      severity: "error",
-      comment: "The types package is reserved for types with no canonical schema, ORM, RPC, or auth owner.",
-      from: { path: "^packages/types/" },
-      to: {
-        path: "^(apps/api/|packages/(auth|db|validators)/|node_modules/(drizzle-orm|hono|zod)/)"
-      }
-    },
-    {
       name: "no-frontend-server-runtime",
       severity: "error",
       comment: "Browser applications must use API contracts rather than server or storage runtime code.",

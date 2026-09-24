@@ -26,23 +26,9 @@ export const CardTitle = forwardRef<HTMLHeadingElement, ComponentPropsWithoutRef
 );
 CardTitle.displayName = "CardTitle";
 
-export const CardDescription = forwardRef<HTMLParagraphElement, ComponentPropsWithoutRef<"p">>(
-  ({ className, ...props }, ref) => (
-    <p className={cn("text-sm text-muted-foreground", className)} ref={ref} {...props} />
-  ),
-);
-CardDescription.displayName = "CardDescription";
-
 export const CardContent = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<"div">>(
   ({ className, ...props }, ref) => (
     <div className={cn("flex flex-col gap-4", className)} ref={ref} {...props} />
   ),
 );
 CardContent.displayName = "CardContent";
-
-export const CardFooter = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<"div">>(
-  ({ className, ...props }, ref) => (
-    <div className={cn("mt-4 flex items-center gap-3", className)} ref={ref} {...props} />
-  ),
-);
-CardFooter.displayName = "CardFooter";

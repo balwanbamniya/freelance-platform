@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
-export const phase3 = {
+export const proposalFixture = {
   contactName: "Phase 3 Client",
   email: "phase3-client@example.test",
-  failureEmail: "phase3-failure@example.test",
+  failureEmail: "capture-failure@example.test",
   proposalTitle: "Phase 3 Flagship Engagement",
 } as const;
 
