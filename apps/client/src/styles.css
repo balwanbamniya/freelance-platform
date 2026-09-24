@@ -147,6 +147,32 @@ h1 {
   color: inherit;
   text-decoration: none;
 }
+.project-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.project-tab {
+  border-bottom: 2px solid transparent;
+  padding: 0.5rem 0.75rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.project-tab:hover {
+  color: var(--color-fg);
+}
+
+.project-tab-active {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-fg);
+}
+
 .pagination,
 .actions {
   display: flex;
@@ -229,5 +255,46 @@ h1 {
   main {
     margin-top: 2rem;
     padding: 1.25rem;
+  }
+
+  table.responsive-table,
+  table.responsive-table thead,
+  table.responsive-table tbody,
+  table.responsive-table tr {
+    display: block;
+  }
+
+  table.responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  table.responsive-table tr {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: none;
+  }
+
+  table.responsive-table tr:not(:last-child) {
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  table.responsive-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.35rem 0;
+  }
+
+  table.responsive-table td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--color-muted-foreground);
+    flex-shrink: 0;
   }
 }

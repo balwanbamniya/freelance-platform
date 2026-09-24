@@ -1,4 +1,16 @@
-import { Button, EmptyState, Input, Textarea } from "@clientflow/ui";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from "@clientflow/ui";
 import {
   type ProposalCreateCommand,
   type ProposalUpdateCommand,
@@ -325,15 +337,28 @@ function Proposals() {
         <ErrorMessage error={create.error} />
       </form>
       {proposals.data.items.length ? (
-        <ul className="lead-list">
-          {proposals.data.items.map((proposal) => (
-            <li key={proposal.id}>
-              <Link to={`/admin/proposals/${proposal.id}`}>
-                {proposal.title} · {proposal.status} · {proposal.lead.contactName}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Table className="responsive-table">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Title</TableHead>
+              <TableHead>Lead</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {proposals.data.items.map((proposal) => (
+              <TableRow key={proposal.id}>
+                <TableCell data-label="Title">
+                  <Link to={`/admin/proposals/${proposal.id}`}>{proposal.title}</Link>
+                </TableCell>
+                <TableCell data-label="Lead">{proposal.lead.contactName}</TableCell>
+                <TableCell data-label="Status">
+                  <Badge>{proposal.status}</Badge>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       ) : (
         <EmptyState
           title={

@@ -1,20 +1,25 @@
 import {
+  Avatar,
   Button,
+  Card,
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
   DialogTrigger,
   EmptyState,
   Progress,
+  Separator,
   Skeleton,
   Textarea,
 } from "@clientflow/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, NavLink, useParams } from "react-router";
 import { ClientGuard } from "../leads/owner-guard";
 import {
   addComment,
@@ -43,6 +48,10 @@ const activityLabels: Record<ActivityEventType, string> = {
 };
 function activityLabel(eventType: ActivityEventType) {
   return activityLabels[eventType];
+}
+
+function projectTabClassName({ isActive }: { isActive: boolean }) {
+  return isActive ? "project-tab project-tab-active" : "project-tab";
 }
 
 export function DashboardPage() {
@@ -131,14 +140,19 @@ function Detail() {
       <p>
         {item.progress.approved}/{item.progress.total} milestones approved
       </p>
-      <nav aria-label="Project sections">
-        <Link to="milestones">Milestones</Link>
-        {" · "}
-        <Link to="files">Files</Link>
-        {" · "}
-        <Link to="feedback">Feedback</Link>
-        {" · "}
-        <Link to="activity">Activity</Link>
+      <nav aria-label="Project sections" className="project-tabs">
+        <NavLink className={projectTabClassName} to="milestones">
+          Milestones
+        </NavLink>
+        <NavLink className={projectTabClassName} to="files">
+          Files
+        </NavLink>
+        <NavLink className={projectTabClassName} to="feedback">
+          Feedback
+        </NavLink>
+        <NavLink className={projectTabClassName} to="activity">
+          Activity
+        </NavLink>
       </nav>
       {item.previewUrl ? (
         <a href={item.previewUrl} rel="noreferrer noopener" target="_blank">
@@ -225,11 +239,13 @@ export function ProjectMilestonesPage() {
                     <Button variant="outline">Request changes</Button>
                   </DialogTrigger>
                   <DialogContent aria-describedby={`milestone-changes-description-${item.id}`}>
-                    <DialogTitle>Request changes to “{item.title}”?</DialogTitle>
-                    <DialogDescription id={`milestone-changes-description-${item.id}`}>
-                      The owner will be notified and this milestone moves back to in progress.
-                    </DialogDescription>
-                    <div className="mt-6 flex justify-end gap-3">
+                    <DialogHeader>
+                      <DialogTitle>Request changes to “{item.title}”?</DialogTitle>
+                      <DialogDescription id={`milestone-changes-description-${item.id}`}>
+                        The owner will be notified and this milestone moves back to in progress.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
                       <DialogClose asChild>
                         <Button variant="outline">Cancel</Button>
                       </DialogClose>
@@ -242,7 +258,7 @@ export function ProjectMilestonesPage() {
                           Confirm request
                         </Button>
                       </DialogClose>
-                    </div>
+                    </DialogFooter>
                   </DialogContent>
                 </Dialog>
                 <Button onClick={() => mutation.mutate({ id: item.id, action: "approve" })}>
@@ -291,15 +307,29 @@ export function ProjectFeedbackPage() {
         <h1>Feedback</h1>
         {!comments.data.length ? (
           <EmptyState title="No feedback yet" description="Start the project conversation here." />
-        ) : null}
-        <ol className="activity-list">
-          {comments.data.map((comment) => (
-            <li key={String(comment.id)}>
-              <strong>{String(comment.authorName)}</strong>
-              <p>{String(comment.content)}</p>
-            </li>
-          ))}
-        </ol>
+        ) : (
+          <Card>
+            <ol className="space-y-4">
+              {comments.data.map((comment, index) => (
+                <li key={String(comment.id)}>
+                  {index > 0 ? <Separator className="mb-4" /> : null}
+                  <div className="flex items-start gap-3">
+                    <Avatar alt={String(comment.authorName)} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <strong>{String(comment.authorName)}</strong>
+                        <time className="text-xs text-muted-foreground">
+                          {new Date(comment.createdAt).toLocaleString()}
+                        </time>
+                      </div>
+                      <p>{String(comment.content)}</p>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        )}
         <form onSubmit={submit}>
           <label htmlFor="feedback">Add feedback</label>
           <Textarea

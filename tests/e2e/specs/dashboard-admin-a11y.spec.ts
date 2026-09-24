@@ -75,7 +75,49 @@ test("client dashboard and a project subpage pass automated AA checks", async ({
   }
 });
 
-test("owner console leads list passes automated AA checks", async ({ page }) => {
+const lead = {
+  id: "lead-a",
+  contactName: "Ada Lovelace",
+  company: "Synthetic Studio",
+  projectType: "website",
+  score: { complexity: "LOW" },
+  status: "QUALIFIED",
+};
+
+test("owner console leads table passes automated AA checks and exposes scoped headers", async ({
+  page,
+}) => {
+  await page.route(`${targets.api}/api/auth/session`, (route) =>
+    route.fulfill({ body: JSON.stringify(ownerSession), contentType: "application/json" }),
+  );
+  await page.route(`${targets.api}/api/admin/leads?**`, (route) =>
+    route.fulfill({
+      body: JSON.stringify({ items: [lead], nextCursor: null }),
+      contentType: "application/json",
+    }),
+  );
+
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(`${targets.client}/admin/leads`);
+    await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Ada Lovelace/ })).toBeVisible();
+    const result = await new AxeBuilder({ page }).withTags(tags).analyze();
+    expect(result.violations, `/admin/leads at ${width}px`).toEqual([]);
+    expect(
+      await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
+      `/admin/leads must not scroll horizontally at ${width}px`,
+    ).toBe(true);
+  }
+
+  const headerScopes = await page
+    .locator("table.responsive-table th")
+    .evaluateAll((headers) => headers.map((header) => header.getAttribute("scope")));
+  expect(headerScopes.length).toBeGreaterThan(0);
+  expect(headerScopes.every((scope) => scope === "col")).toBe(true);
+});
+
+test("owner console empty leads collection passes automated AA checks", async ({ page }) => {
   await page.route(`${targets.api}/api/auth/session`, (route) =>
     route.fulfill({ body: JSON.stringify(ownerSession), contentType: "application/json" }),
   );
@@ -86,15 +128,8 @@ test("owner console leads list passes automated AA checks", async ({ page }) => 
     }),
   );
 
-  for (const width of [1280, 375]) {
-    await page.setViewportSize({ width, height: 850 });
-    await page.goto(`${targets.client}/admin/leads`);
-    await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
-    const result = await new AxeBuilder({ page }).withTags(tags).analyze();
-    expect(result.violations, `/admin/leads at ${width}px`).toEqual([]);
-    expect(
-      await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"),
-      `/admin/leads must not scroll horizontally at ${width}px`,
-    ).toBe(true);
-  }
+  await page.goto(`${targets.client}/admin/leads`);
+  await expect(page.getByRole("heading", { name: "Leads", exact: true })).toBeVisible();
+  const result = await new AxeBuilder({ page }).withTags(tags).analyze();
+  expect(result.violations).toEqual([]);
 });
