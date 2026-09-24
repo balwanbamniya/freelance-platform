@@ -17,11 +17,13 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Checkbox,
   EmptyState,
   Input,
   Label,
   Logo,
   Progress,
+  Radio,
   Separator,
   Table,
   TableBody,
@@ -55,6 +57,21 @@ describe("shared UI primitives", () => {
     expect(markup).toContain("<progress");
     expect(markup).toContain("Application progress");
     expect(markup).toContain('for="project-name"');
+  });
+
+  it("renders native checkbox and radio inputs with a checked state", () => {
+    const markup = renderToStaticMarkup(
+      <>
+        <Checkbox aria-label="Requires authentication" checked readOnly />
+        <Radio aria-label="Design ready" checked name="design" readOnly />
+      </>,
+    );
+
+    expect(markup).toContain('type="checkbox"');
+    expect(markup).toContain('type="radio"');
+    expect(markup).toContain('aria-label="Requires authentication"');
+    expect(markup).toContain('aria-label="Design ready"');
+    expect(markup).toContain('checked=""');
   });
 
   it("provides accessible presentation for display primitives", () => {

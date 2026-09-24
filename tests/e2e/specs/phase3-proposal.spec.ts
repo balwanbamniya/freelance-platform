@@ -22,9 +22,9 @@ test("inquiry converts through proposal acceptance and the milestone review loop
 
   await prospect.goto(`${targets.start}/inquiry`);
   {
-    await prospect.getByRole("button", { name: "Web application" }).click();
+    await prospect.getByRole("radio", { name: "Web application" }).click();
     await prospect.getByRole("button", { name: "Continue" }).click();
-    await prospect.getByRole("button", { name: "User accounts" }).click();
+    await prospect.getByRole("checkbox", { name: "User accounts" }).click();
     await prospect.getByRole("button", { name: "Continue" }).click();
     await prospect.getByRole("radio", { name: "Ready to build" }).click();
     await prospect.getByLabel("Working budget").selectOption("5k-10k");

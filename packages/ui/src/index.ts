@@ -18,6 +18,7 @@ export {
   CardHeader,
   CardTitle,
 } from "./components/card";
+export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export {
   Dialog,
   DialogClose,
@@ -33,6 +34,7 @@ export { Input, type InputProps } from "./components/input";
 export { Label, type LabelProps } from "./components/label";
 export { Logo, type LogoProps } from "./components/logo";
 export { Progress, type ProgressProps } from "./components/progress";
+export { Radio, type RadioProps } from "./components/radio-group";
 export { Separator } from "./components/separator";
 export { Skeleton, type SkeletonProps } from "./components/skeleton";
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./components/table";

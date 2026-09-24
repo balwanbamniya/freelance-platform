@@ -1,4 +1,4 @@
-import { Button, Input, Progress, Textarea } from "@clientflow/ui";
+import { Button, Checkbox, Input, Label, Progress, Radio, Textarea } from "@clientflow/ui";
 import {
   type InquiryRequirement,
   type InquirySubmission,
@@ -264,18 +264,28 @@ export function InquiryWizard({
               {projectTypes.map((projectType) => {
                 const selected = values.projectType === projectType;
                 const detail = projectTypeLabels[projectType];
+                const inputId = `inquiry-projectType-${projectType}`;
                 return (
-                  <button
-                    aria-label={detail.label}
-                    aria-pressed={selected}
-                    className={`rounded-xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${selected ? "border-blue-700 bg-blue-50" : "border-slate-300 bg-white hover:border-slate-500"}`}
-                    key={projectType}
-                    onClick={() => selectProjectType(projectType)}
-                    type="button"
-                  >
-                    <span className="block font-semibold text-slate-950">{detail.label}</span>
-                    <span className="mt-1 block text-sm text-slate-600">{detail.description}</span>
-                  </button>
+                  <div className="relative" key={projectType}>
+                    <Radio
+                      aria-label={detail.label}
+                      checked={selected}
+                      className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none opacity-0"
+                      id={inputId}
+                      name="projectType"
+                      onChange={() => selectProjectType(projectType)}
+                      value={projectType}
+                    />
+                    <label
+                      className="block cursor-pointer rounded-xl border border-slate-300 bg-white p-4 transition peer-checked:border-blue-700 peer-checked:bg-blue-50 hover:border-slate-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600"
+                      htmlFor={inputId}
+                    >
+                      <span className="block font-semibold text-slate-950">{detail.label}</span>
+                      <span className="mt-1 block text-sm text-slate-600">
+                        {detail.description}
+                      </span>
+                    </label>
+                  </div>
                 );
               })}
             </div>
@@ -299,16 +309,24 @@ export function InquiryWizard({
             <div className="grid gap-3 sm:grid-cols-2">
               {requirementsFor(values.projectType).map((requirement) => {
                 const selected = values.requirements.includes(requirement);
+                const inputId = `inquiry-requirement-${requirement}`;
                 return (
-                  <button
-                    aria-pressed={selected}
-                    className={`rounded-lg border px-4 py-3 text-left font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${selected ? "border-blue-700 bg-blue-50 text-blue-950" : "border-slate-300 bg-white text-slate-800 hover:border-slate-500"}`}
-                    key={requirement}
-                    onClick={() => update("requirements", toggle(values.requirements, requirement))}
-                    type="button"
-                  >
-                    {requirementLabels[requirement]}
-                  </button>
+                  <div className="relative" key={requirement}>
+                    <Checkbox
+                      checked={selected}
+                      className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none opacity-0"
+                      id={inputId}
+                      onChange={() =>
+                        update("requirements", toggle(values.requirements, requirement))
+                      }
+                    />
+                    <label
+                      className="block cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-3 font-medium text-slate-800 transition hover:border-slate-500 peer-checked:border-blue-700 peer-checked:bg-blue-50 peer-checked:text-blue-950 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600"
+                      htmlFor={inputId}
+                    >
+                      {requirementLabels[requirement]}
+                    </label>
+                  </div>
                 );
               })}
             </div>
@@ -331,17 +349,28 @@ export function InquiryWizard({
                 Select all that apply, or leave this blank for none.
               </p>
               <div className="flex flex-wrap gap-2">
-                {integrationOptions.map((integration) => (
-                  <button
-                    aria-pressed={values.integrations.includes(integration)}
-                    className={`rounded-full border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${values.integrations.includes(integration) ? "border-blue-700 bg-blue-50 text-blue-950" : "border-slate-300 bg-white text-slate-800"}`}
-                    key={integration}
-                    onClick={() => update("integrations", toggle(values.integrations, integration))}
-                    type="button"
-                  >
-                    {integrationLabels[integration]}
-                  </button>
-                ))}
+                {integrationOptions.map((integration) => {
+                  const selected = values.integrations.includes(integration);
+                  const inputId = `inquiry-integration-${integration}`;
+                  return (
+                    <div className="relative" key={integration}>
+                      <Checkbox
+                        checked={selected}
+                        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer appearance-none opacity-0"
+                        id={inputId}
+                        onChange={() =>
+                          update("integrations", toggle(values.integrations, integration))
+                        }
+                      />
+                      <label
+                        className="block cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 peer-checked:border-blue-700 peer-checked:bg-blue-50 peer-checked:text-blue-950 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600"
+                        htmlFor={inputId}
+                      >
+                        {integrationLabels[integration]}
+                      </label>
+                    </div>
+                  );
+                })}
               </div>
               <FieldError error={errors.integrations} id="inquiry-integrations-error" />
             </fieldset>
@@ -577,7 +606,7 @@ function TextField({
   const descriptionId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
     <div className="grid gap-2 text-sm font-medium text-slate-800">
-      <label htmlFor={id}>{label}</label>
+      <Label htmlFor={id}>{label}</Label>
       <Input
         aria-describedby={descriptionId}
         aria-invalid={Boolean(error)}
@@ -614,7 +643,7 @@ function TextAreaField({
   const descriptionId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
     <div className="grid gap-2 text-sm font-medium text-slate-800">
-      <label htmlFor={id}>{label}</label>
+      <Label htmlFor={id}>{label}</Label>
       <Textarea
         aria-describedby={descriptionId}
         aria-invalid={Boolean(error)}
@@ -649,7 +678,7 @@ function SelectField({
 }) {
   return (
     <div className="grid gap-2 text-sm font-medium text-slate-800">
-      <label htmlFor={id}>{label}</label>
+      <Label htmlFor={id}>{label}</Label>
       <select
         aria-describedby={error ? `${id}-error` : undefined}
         aria-invalid={Boolean(error)}
@@ -677,10 +706,10 @@ function RadioOption({
   onChange: () => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 text-slate-800">
-      <input checked={checked} name={name} onChange={onChange} type="radio" />
+    <Label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 font-normal text-slate-800">
+      <Radio checked={checked} name={name} onChange={onChange} />
       {label}
-    </label>
+    </Label>
   );
 }
 
@@ -694,13 +723,9 @@ function CheckboxOption({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 text-slate-800">
-      <input
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        type="checkbox"
-      />
+    <Label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 font-normal text-slate-800">
+      <Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} />
       {label}
-    </label>
+    </Label>
   );
 }

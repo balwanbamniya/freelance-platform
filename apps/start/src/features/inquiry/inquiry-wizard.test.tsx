@@ -33,15 +33,15 @@ function renderWizard(submitter?: InquirySubmitter) {
 }
 
 async function completeBrief(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Web application" }));
+  await user.click(screen.getByRole("radio", { name: "Web application" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
-  await user.click(screen.getByRole("button", { name: "User accounts" }));
-  await user.click(screen.getByRole("button", { name: "Client dashboard" }));
-  await user.click(screen.getByRole("button", { name: "Workflow automation" }));
-  await user.click(screen.getByRole("button", { name: "Data migration" }));
+  await user.click(screen.getByRole("checkbox", { name: "User accounts" }));
+  await user.click(screen.getByRole("checkbox", { name: "Client dashboard" }));
+  await user.click(screen.getByRole("checkbox", { name: "Workflow automation" }));
+  await user.click(screen.getByRole("checkbox", { name: "Data migration" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
-  await user.click(screen.getByRole("button", { name: "Analytics" }));
-  await user.click(screen.getByRole("button", { name: "CRM" }));
+  await user.click(screen.getByRole("checkbox", { name: "Analytics" }));
+  await user.click(screen.getByRole("checkbox", { name: "CRM" }));
   await user.click(screen.getByRole("radio", { name: "I need design support" }));
   await user.click(
     screen.getByRole("checkbox", {
@@ -102,7 +102,7 @@ describe("inquiry wizard", () => {
 
     await user.tab();
     await user.keyboard(" ");
-    expect(screen.getByRole("button", { name: "Website" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Website" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
 

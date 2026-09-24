@@ -31,9 +31,9 @@ for (const device of [
     });
 
     await page.goto(`${targets.start}/inquiry`);
-    await page.getByRole("button", { name: "Web application" }).click();
+    await page.getByRole("radio", { name: "Web application" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: "User accounts" }).click();
+    await page.getByRole("checkbox", { name: "User accounts" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("radio", { name: "Ready to build" }).click();
     await page.getByLabel("Working budget").selectOption("2k-5k");
