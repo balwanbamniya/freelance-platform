@@ -1,59 +1,30 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
+import { targets } from "../fixtures/foundation";
 import { phase2Ids, phase2Tokens } from "../fixtures/local-phase2";
-import {
-  phase3,
-  readCapturedUrl,
-  readStagingOwnerEmail,
-  readStagingProposalId,
-} from "../fixtures/local-phase3";
-
-test.skip(
-  e2eTarget !== "local" && process.env.RUN_GUARDED_REMOTE_E2E !== "true",
-  "Remote release acceptance requires the explicit guarded operator flag.",
-);
+import { phase3, readCapturedUrl } from "../fixtures/local-phase3";
 
 test("inquiry converts through proposal acceptance and the milestone review loop", async ({
   browser,
 }) => {
   test.setTimeout(90_000);
   const localRun = `${Date.now()}-${test.info().retry}`;
-  const contactName =
-    e2eTarget === "staging" ? "Phase 4 Staging Client" : `${phase3.contactName} ${localRun}`;
-  const clientEmail =
-    e2eTarget === "staging"
-      ? "phase4-staging-client@example.test"
-      : `phase3-client-${localRun}@example.test`;
-  const proposalTitle =
-    e2eTarget === "local" ? `${phase3.proposalTitle} ${localRun}` : phase3.proposalTitle;
+  const contactName = `${phase3.contactName} ${localRun}`;
+  const clientEmail = `phase3-client-${localRun}@example.test`;
+  const proposalTitle = `${phase3.proposalTitle} ${localRun}`;
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
-  if (e2eTarget === "local") {
-    await ownerContext.addCookies([
-      { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
-    ]);
-  } else {
-    const ownerEmail = readStagingOwnerEmail();
-    await owner.goto(`${targets.client}/login`);
-    await owner.getByLabel("Email address").fill(ownerEmail);
-    await owner.getByRole("button", { name: "Email me a sign-in link" }).click();
-    await expect(owner.getByText(/check your email/i)).toBeVisible();
-    await owner.goto(readCapturedUrl(ownerEmail, "magic-link"));
-    await owner.getByRole("link", { name: "Open owner console" }).click();
-    await expect(owner.getByRole("heading", { name: "Run your client workflow" })).toBeVisible();
-  }
+  await ownerContext.addCookies([
+    { name: "clientflow_session", value: phase2Tokens.owner, url: targets.api },
+  ]);
   const prospectContext = await browser.newContext();
   const prospect = await prospectContext.newPage();
 
   await prospect.goto(`${targets.start}/inquiry`);
-  if (e2eTarget === "staging") {
-    // The guarded staging inquiry is submitted in an interactive browser so the
-    // real Turnstile widget can complete before this deterministic continuation.
-  } else {
-    await prospect.getByRole("button", { name: "Web application" }).click();
+  {
+    await prospect.getByRole("radio", { name: "Web application" }).click();
     await prospect.getByRole("button", { name: "Continue" }).click();
-    await prospect.getByRole("button", { name: "User accounts" }).click();
+    await prospect.getByRole("checkbox", { name: "User accounts" }).click();
     await prospect.getByRole("button", { name: "Continue" }).click();
     await prospect.getByRole("radio", { name: "Ready to build" }).click();
     await prospect.getByLabel("Working budget").selectOption("5k-10k");
@@ -70,39 +41,33 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     await submit.click();
     await expect(prospect.getByRole("heading", { name: `Thanks, ${contactName}.` })).toBeVisible();
   }
+  await owner.goto(`${targets.client}/admin/leads`);
+  await owner.getByRole("link", { name: new RegExp(contactName) }).click();
+  await owner.getByRole("button", { name: "Qualify", exact: true }).click();
+  await expect(owner.getByText("QUALIFIED", { exact: true })).toBeVisible();
+  await owner.goto(`${targets.client}/admin/proposals`);
+  await owner
+    .getByLabel("Qualified or discovery lead")
+    .selectOption({ label: `${contactName} · QUALIFIED` });
+  await owner.getByLabel("Proposal title").fill(proposalTitle);
+  await owner.getByLabel("Scope").fill("Build and validate the secure ClientFlow handoff.");
+  await owner.getByLabel("Deliverables").fill("Client portal\nMilestone review workflow");
+  await owner.getByLabel("Assumptions").fill("Prompt synthetic feedback");
+  await owner.getByLabel("Timeline").fill("Four weeks");
+  await owner.getByLabel("Amount in minor units").fill("250000");
+  await owner.getByLabel("Currency").fill("USD");
+  await owner.getByLabel("Revision terms").fill("Two rounds");
+  await owner.getByLabel("Support terms").fill("Thirty days");
+  await owner.getByLabel("Valid until").fill("2096-10-02");
+  await owner.getByLabel("Milestone 1 title").fill("Launch review");
+  await owner.getByLabel("Description").last().fill("Review the delivered work.");
+  await owner.getByLabel("Due date").fill("2096-10-02");
+  await owner.getByRole("button", { name: "Create draft" }).click();
+  await expect(owner.getByRole("heading", { name: proposalTitle })).toBeVisible();
+  await owner.getByRole("button", { name: "Send proposal" }).click();
+  await expect(owner.getByText(/SENT · Revision 1/)).toBeVisible();
 
-  if (e2eTarget === "local") {
-    await owner.goto(`${targets.client}/admin/leads`);
-    await owner.getByRole("link", { name: new RegExp(contactName) }).click();
-    await owner.getByRole("button", { name: "Qualify", exact: true }).click();
-    await expect(owner.getByText("QUALIFIED", { exact: true })).toBeVisible();
-    await owner.goto(`${targets.client}/admin/proposals`);
-    await owner
-      .getByLabel("Qualified or discovery lead")
-      .selectOption({ label: `${contactName} · QUALIFIED` });
-    await owner.getByLabel("Proposal title").fill(proposalTitle);
-    await owner.getByLabel("Scope").fill("Build and validate the secure ClientFlow handoff.");
-    await owner.getByLabel("Deliverables").fill("Client portal\nMilestone review workflow");
-    await owner.getByLabel("Assumptions").fill("Prompt synthetic feedback");
-    await owner.getByLabel("Timeline").fill("Four weeks");
-    await owner.getByLabel("Amount in minor units").fill("250000");
-    await owner.getByLabel("Currency").fill("USD");
-    await owner.getByLabel("Revision terms").fill("Two rounds");
-    await owner.getByLabel("Support terms").fill("Thirty days");
-    await owner.getByLabel("Valid until").fill("2096-10-02");
-    await owner.getByLabel("Milestone 1 title").fill("Launch review");
-    await owner.getByLabel("Description").last().fill("Review the delivered work.");
-    await owner.getByLabel("Due date").fill("2096-10-02");
-    await owner.getByRole("button", { name: "Create draft" }).click();
-    await expect(owner.getByRole("heading", { name: proposalTitle })).toBeVisible();
-    await owner.getByRole("button", { name: "Send proposal" }).click();
-    await expect(owner.getByText(/SENT · Revision 1/)).toBeVisible();
-  } else {
-    await owner.goto(`${targets.client}/admin/proposals/${readStagingProposalId(proposalTitle)}`);
-    await expect(owner.getByRole("heading", { name: proposalTitle })).toBeVisible();
-  }
-
-  if (e2eTarget === "local") {
+  {
     await prospect.goto(readCapturedUrl(clientEmail, "proposal-ready"));
     await expect(prospect.getByRole("heading", { name: proposalTitle })).toBeVisible();
     expect(
@@ -116,17 +81,8 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     await expect(accept).toBeEnabled({ timeout: 20_000 });
     await accept.click();
     await expect(prospect.getByText(/Check your email to sign in/i)).toBeVisible();
-  } else {
-    await prospect.goto(`${targets.client}/login`);
-    await prospect.getByLabel("Email address").fill(clientEmail);
-    await prospect.getByRole("button", { name: "Email me a sign-in link" }).click();
-    await expect(prospect.getByText(/check your email/i)).toBeVisible();
   }
   await prospect.goto(readCapturedUrl(clientEmail, "magic-link"));
-  if (e2eTarget === "staging") {
-    const openPortal = prospect.getByRole("link", { name: "Open client portal" });
-    if (await openPortal.isVisible()) await openPortal.click();
-  }
   await expect(prospect.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await prospect.getByRole("link", { name: new RegExp(proposalTitle) }).click();
   await expect(prospect).toHaveURL(/\/projects\/[0-9a-f-]{36}(?:\/.*)?$/);
@@ -157,29 +113,26 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   await expect(owner.getByText(/Launch review · READY_FOR_REVIEW/)).toBeVisible();
 
   const clientGetRequests: string[] = [];
-  if (e2eTarget === "local") {
-    prospect.on("request", (request) => {
-      if (request.method() === "GET" && request.url().includes(`/api/projects/${projectId}/`)) {
-        clientGetRequests.push(request.url());
-      }
-    });
-  }
+  prospect.on("request", (request) => {
+    if (request.method() === "GET" && request.url().includes(`/api/projects/${projectId}/`)) {
+      clientGetRequests.push(request.url());
+    }
+  });
   await prospect.reload();
   await expect(prospect.getByLabel("Feedback for Launch review")).toBeVisible();
-  if (e2eTarget === "local") {
-    expect(clientGetRequests.filter((url) => url.endsWith("/milestones"))).toHaveLength(1);
-    expect(
-      (
-        await new AxeBuilder({ page: prospect })
-          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-          .analyze()
-      ).violations,
-    ).toEqual([]);
-  }
+  expect(clientGetRequests.filter((url) => url.endsWith("/milestones"))).toHaveLength(1);
+  expect(
+    (
+      await new AxeBuilder({ page: prospect })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   await prospect
     .getByLabel("Feedback for Launch review")
     .fill("Please make the mobile handoff notes clearer.");
   await prospect.getByRole("button", { name: "Request changes" }).click();
+  await prospect.getByRole("button", { name: "Confirm request" }).click();
   await expect(prospect.getByText("CHANGES_REQUESTED", { exact: true })).toBeVisible();
   await owner.reload();
   await expect(owner.getByText(/Launch review · CHANGES_REQUESTED/)).toBeVisible();
@@ -224,16 +177,14 @@ test("inquiry converts through proposal acceptance and the milestone review loop
   clientGetRequests.length = 0;
   await prospect.goto(`${targets.client}/projects/${projectId}/files`);
   await expect(prospect.getByText("phase4-final-handoff.pdf", { exact: true })).toBeVisible();
-  if (e2eTarget === "local") {
-    expect(clientGetRequests.filter((url) => url.includes("/files"))).toHaveLength(1);
-    expect(
-      (
-        await new AxeBuilder({ page: prospect })
-          .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-          .analyze()
-      ).violations,
-    ).toEqual([]);
-  }
+  expect(clientGetRequests.filter((url) => url.includes("/files"))).toHaveLength(1);
+  expect(
+    (
+      await new AxeBuilder({ page: prospect })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze()
+    ).violations,
+  ).toEqual([]);
   const download = prospect.waitForEvent("download");
   await prospect.getByRole("button", { name: "Download phase4-final-handoff.pdf" }).click();
   await (await download).cancel();
@@ -260,8 +211,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
       ),
     {
       api: targets.api,
-      foreignProject:
-        e2eTarget === "local" ? phase2Ids.foreignProject : "71000000-0000-4000-8000-000000000099",
+      foreignProject: phase2Ids.foreignProject,
     },
   );
   expect(foreignStatus).toBe(404);

@@ -1,13 +1,22 @@
-import { Button, Textarea } from "@clientflow/ui";
+import { Button, Skeleton, Textarea } from "@clientflow/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { TurnstileWidget } from "../inquiry/turnstile-widget";
 import { acceptProposal, declineProposal, getPublicProposal, requestChanges } from "./proposal-api";
 
+function ActionError({ error }: { error: Error | null }) {
+  if (!error) return null;
+  return (
+    <p className="text-sm font-medium text-red-700" role="alert">
+      {error.message}
+    </p>
+  );
+}
+
 function Money({ amountMinor, currency }: { amountMinor: number; currency: string }) {
   return (
-    <p>
+    <p className="text-xl font-semibold text-slate-950">
       {new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amountMinor / 100)}
     </p>
   );
@@ -41,12 +50,29 @@ export function ProposalPage() {
     mutationFn: () => acceptProposal(token, acceptTurnstileToken ?? ""),
     onSettled: () => setAcceptReset((value) => value + 1),
   });
-  if (proposal.isPending) return <p role="status">Loading proposal…</p>;
+  if (proposal.isPending)
+    return (
+      <div aria-busy="true" className="max-w-2xl space-y-3 py-10">
+        <p className="sr-only" role="status">
+          Loading proposal…
+        </p>
+        <div aria-hidden="true" className="space-y-3">
+          <Skeleton className="h-9 w-3/4" />
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-7 w-1/3" />
+        </div>
+      </div>
+    );
   if (proposal.isError || proposal.data.state === "UNAVAILABLE")
     return (
-      <section>
-        <h1>Proposal unavailable</h1>
-        <p>This proposal is unavailable or has been replaced.</p>
+      <section className="max-w-2xl space-y-3 py-10">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          Proposal unavailable
+        </h1>
+        <p className="text-lg leading-8 text-slate-700">
+          This proposal is unavailable or has been replaced.
+        </p>
       </section>
     );
   if (proposal.data.state !== "ACTIVE") {
@@ -57,102 +83,147 @@ export function ProposalPage() {
           ? ["Changes requested", "Your request has been sent to the project owner."]
           : ["Proposal declined", "Your response has been recorded."];
     return (
-      <section>
-        <h1>{copy[0]}</h1>
-        <p>{copy[1]}</p>
+      <section className="max-w-2xl space-y-3 py-10">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{copy[0]}</h1>
+        <p className="text-lg leading-8 text-slate-700">{copy[1]}</p>
       </section>
     );
   }
   const active = proposal.data;
   const valid = Boolean(changesTurnstileToken && note.trim());
   return (
-    <section className="admin-stack">
-      <h1>{active.title}</h1>
-      <p>{active.scope}</p>
-      <Money amountMinor={active.amountMinor} currency={active.currency} />
-      <p>Valid until {new Date(active.validUntil).toLocaleDateString()}</p>
-      <h2>Deliverables</h2>
-      <ul>
-        {active.deliverables.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      <h2>Assumptions</h2>
-      <ul>
-        {active.assumptions.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      <h2>Proposed milestones</h2>
-      <ol>
-        {active.milestones.map((item) => (
-          <li key={item.position}>
-            <strong>{item.title}</strong>
-            {item.description ? ` — ${item.description}` : ""}
-          </li>
-        ))}
-      </ol>
-      <h2>Acceptance</h2>
-      {accept.isSuccess ? (
-        <p role="status">Your proposal is accepted. Check your email to sign in to your project.</p>
-      ) : (
-        <>
-          <p>Accepting creates your project and sends a secure sign-in link.</p>
-          <TurnstileWidget
-            action="proposal_accept"
-            onToken={setAcceptTurnstileToken}
-            resetSignal={acceptReset}
+    <section className="max-w-2xl space-y-8 py-8">
+      <div className="space-y-3">
+        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          {active.title}
+        </h1>
+        <p className="text-lg leading-8 text-slate-700">{active.scope}</p>
+        <Money amountMinor={active.amountMinor} currency={active.currency} />
+        <p className="text-sm text-slate-600">
+          Valid until {new Date(active.validUntil).toLocaleDateString()}
+        </p>
+      </div>
+      <div className="space-y-2 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Deliverables</h2>
+        <ul className="list-disc space-y-1 pl-5 text-slate-700">
+          {active.deliverables.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="space-y-2 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Assumptions</h2>
+        <ul className="list-disc space-y-1 pl-5 text-slate-700">
+          {active.assumptions.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+      <div className="space-y-2 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Proposed milestones</h2>
+        <ol className="list-decimal space-y-1 pl-5 text-slate-700">
+          {active.milestones.map((item) => (
+            <li key={item.position}>
+              <strong className="text-slate-950">{item.title}</strong>
+              {item.description ? ` — ${item.description}` : ""}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="space-y-2 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Terms</h2>
+        <div className="space-y-3 text-slate-700">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Revisions</h3>
+            <p>{active.revisionTerms}</p>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Support</h3>
+            <p>{active.supportTerms}</p>
+          </div>
+        </div>
+      </div>
+      <div className="space-y-3 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Acceptance</h2>
+        {accept.isSuccess ? (
+          <p className="text-slate-700" role="status">
+            Your proposal is accepted. Check your email to sign in to your project.
+          </p>
+        ) : (
+          <>
+            <p className="text-slate-700">
+              Accepting creates your project and sends a secure sign-in link.
+            </p>
+            <TurnstileWidget
+              action="proposal_accept"
+              onToken={setAcceptTurnstileToken}
+              resetSignal={acceptReset}
+            />
+            <Button
+              disabled={!acceptTurnstileToken || accept.isPending}
+              onClick={() => accept.mutate()}
+            >
+              {accept.isPending ? "Accepting…" : "Accept proposal"}
+            </Button>
+            <ActionError error={accept.error} />
+          </>
+        )}
+      </div>
+      <div className="space-y-3 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Request changes</h2>
+        <div className="space-y-1">
+          <label className="block text-sm font-medium text-slate-900" htmlFor="proposal-note">
+            What should change?
+          </label>
+          <Textarea
+            id="proposal-note"
+            maxLength={4000}
+            onChange={(event) => setNote(event.target.value)}
+            required
+            value={note}
           />
-          <Button
-            disabled={!acceptTurnstileToken || accept.isPending}
-            onClick={() => accept.mutate()}
-          >
-            {accept.isPending ? "Accepting…" : "Accept proposal"}
-          </Button>
-        </>
-      )}
-      <h2>Request changes</h2>
-      <label htmlFor="proposal-note">What should change?</label>
-      <Textarea
-        id="proposal-note"
-        maxLength={4000}
-        onChange={(event) => setNote(event.target.value)}
-        required
-        value={note}
-      />
-      {note.trim() ? (
-        <TurnstileWidget
-          action="proposal_request_changes"
-          onToken={setChangesTurnstileToken}
-          resetSignal={changesReset}
-        />
-      ) : null}
-      <Button disabled={!valid || changes.isPending} onClick={() => changes.mutate()}>
-        {changes.isPending ? "Sending…" : "Request changes"}
-      </Button>
-      {declineReady ? (
-        <>
-          <TurnstileWidget
-            action="proposal_decline"
-            onToken={setDeclineTurnstileToken}
-            resetSignal={declineReset}
-          />
-          <Button
-            disabled={!declineTurnstileToken || decline.isPending}
-            onClick={() => decline.mutate()}
-            variant="outline"
-          >
-            Decline proposal
-          </Button>
-        </>
-      ) : (
-        <Button onClick={() => setDeclineReady(true)} variant="outline">
-          Prepare to decline
+        </div>
+        <div aria-live="polite">
+          {note.trim() ? (
+            <TurnstileWidget
+              action="proposal_request_changes"
+              onToken={setChangesTurnstileToken}
+              resetSignal={changesReset}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">
+              Describe what should change to run the verification check.
+            </p>
+          )}
+        </div>
+        <Button disabled={!valid || changes.isPending} onClick={() => changes.mutate()}>
+          {changes.isPending ? "Sending…" : "Request changes"}
         </Button>
-      )}
-      {changes.error || decline.error || accept.error ? (
-        <p role="alert">{(changes.error ?? decline.error ?? accept.error)?.message}</p>
-      ) : null}
+        <ActionError error={changes.error} />
+      </div>
+      <div className="space-y-3 border-t border-slate-200 pt-6">
+        {declineReady ? (
+          <>
+            <TurnstileWidget
+              action="proposal_decline"
+              onToken={setDeclineTurnstileToken}
+              resetSignal={declineReset}
+            />
+            <Button
+              disabled={!declineTurnstileToken || decline.isPending}
+              onClick={() => decline.mutate()}
+              variant="outline"
+            >
+              Decline proposal
+            </Button>
+          </>
+        ) : (
+          <Button onClick={() => setDeclineReady(true)} variant="outline">
+            Prepare to decline
+          </Button>
+        )}
+        <ActionError error={decline.error} />
+      </div>
     </section>
   );
 }

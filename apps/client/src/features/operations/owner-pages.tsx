@@ -1,4 +1,19 @@
-import { Button, EmptyState, Input, Progress, Textarea } from "@clientflow/ui";
+import {
+  Avatar,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Progress,
+  Separator,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from "@clientflow/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -103,13 +118,24 @@ function Clients() {
         <ErrorMessage error={create.error} />
       </form>
       {clients.data.items.length ? (
-        <ul className="lead-list">
-          {clients.data.items.map((client) => (
-            <li key={client.id}>
-              <Link to={`/admin/clients/${client.id}`}>{client.name}</Link>
-            </li>
-          ))}
-        </ul>
+        <Table className="responsive-table">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Primary email</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {clients.data.items.map((client) => (
+              <TableRow key={client.id}>
+                <TableCell data-label="Name">
+                  <Link to={`/admin/clients/${client.id}`}>{client.name}</Link>
+                </TableCell>
+                <TableCell data-label="Primary email">{client.primaryEmail}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       ) : (
         <EmptyState
           title="No matching clients"
@@ -256,15 +282,24 @@ function Projects() {
         <ErrorMessage error={create.error} />
       </form>
       {projects.data.items.length ? (
-        <ul className="lead-list">
-          {projects.data.items.map((project) => (
-            <li key={project.id}>
-              <Link to={`/admin/projects/${project.id}`}>
-                {project.name} · {project.status}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Table className="responsive-table">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {projects.data.items.map((project) => (
+              <TableRow key={project.id}>
+                <TableCell data-label="Name">
+                  <Link to={`/admin/projects/${project.id}`}>{project.name}</Link>
+                </TableCell>
+                <TableCell data-label="Status">{project.status}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       ) : (
         <EmptyState
           title="No projects yet"
@@ -324,7 +359,7 @@ function MilestoneEditor({
   const editable = ["PLANNED", "IN_PROGRESS", "CHANGES_REQUESTED"].includes(item.status);
   const fieldId = (name: string) => `milestone-${item.id}-${name}`;
   return (
-    <article className="detail-card">
+    <article className="space-y-3">
       <h3>
         {item.position + 1}. {item.title} · {item.status}
       </h3>
@@ -434,14 +469,27 @@ function OwnerFeedback({ projectId, workspaceId }: { projectId: string; workspac
       ) : comments.isError ? (
         <p role="alert">{comments.error.message}</p>
       ) : comments.data.length ? (
-        <ol className="activity-list">
-          {comments.data.map((comment) => (
-            <li key={comment.id}>
-              <strong>{comment.authorName}</strong>
-              <p>{comment.content}</p>
-            </li>
-          ))}
-        </ol>
+        <Card>
+          <ol className="space-y-4">
+            {comments.data.map((comment, index) => (
+              <li key={comment.id}>
+                {index > 0 ? <Separator className="mb-4" /> : null}
+                <div className="flex items-start gap-3">
+                  <Avatar alt={comment.authorName} />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <strong>{comment.authorName}</strong>
+                      <time className="text-xs text-muted-foreground">
+                        {new Date(comment.createdAt).toLocaleString()}
+                      </time>
+                    </div>
+                    <p>{comment.content}</p>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Card>
       ) : (
         <EmptyState
           title="No feedback yet"
@@ -658,14 +706,14 @@ function ProjectDetail() {
       ) : milestones.isError ? (
         <p role="alert">{milestones.error.message}</p>
       ) : milestones.data.length ? (
-        milestones.data.map((milestone) => (
-          <MilestoneEditor
-            item={milestone}
-            key={milestone.id}
-            projectId={projectId}
-            workspaceId={workspaceId}
-          />
-        ))
+        <Card>
+          {milestones.data.map((milestone, index) => (
+            <div key={milestone.id}>
+              {index > 0 ? <Separator className="my-4" /> : null}
+              <MilestoneEditor item={milestone} projectId={projectId} workspaceId={workspaceId} />
+            </div>
+          ))}
+        </Card>
       ) : (
         <EmptyState title="No milestones yet" description="Add the first delivery checkpoint." />
       )}

@@ -1,7 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { e2eTarget, targets } from "./fixtures/foundation";
-
-const usesLocalServers = e2eTarget === "local";
+import { targets } from "./fixtures/foundation";
 
 export default defineConfig({
   testDir: "./specs",
@@ -17,35 +15,30 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "on-first-retry",
   },
-  ...(usesLocalServers
-    ? {
-        webServer: [
-          {
-            command: "pnpm --dir ../../apps/api dev",
-            reuseExistingServer: !process.env.CI,
-            stderr: "pipe",
-            stdout: "ignore",
-            timeout: 120_000,
-            url: `${targets.api}/health`,
-          },
-          {
-            command:
-              "VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA pnpm --dir ../../apps/start dev",
-            reuseExistingServer: !process.env.CI,
-            stderr: "pipe",
-            stdout: "ignore",
-            timeout: 120_000,
-            url: targets.start,
-          },
-          {
-            command: "pnpm --dir ../../apps/client dev",
-            reuseExistingServer: !process.env.CI,
-            stderr: "pipe",
-            stdout: "ignore",
-            timeout: 120_000,
-            url: targets.client,
-          },
-        ],
-      }
-    : {}),
+  webServer: [
+    {
+      command: "pnpm --dir ../../apps/api dev",
+      reuseExistingServer: !process.env.CI,
+      stderr: "pipe",
+      stdout: "ignore",
+      timeout: 120_000,
+      url: `${targets.api}/health`,
+    },
+    {
+      command: "VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA pnpm --dir ../../apps/start dev",
+      reuseExistingServer: !process.env.CI,
+      stderr: "pipe",
+      stdout: "ignore",
+      timeout: 120_000,
+      url: targets.start,
+    },
+    {
+      command: "pnpm --dir ../../apps/client dev",
+      reuseExistingServer: !process.env.CI,
+      stderr: "pipe",
+      stdout: "ignore",
+      timeout: 120_000,
+      url: targets.client,
+    },
+  ],
 });

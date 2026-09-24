@@ -1,22 +1,21 @@
 # Phase 4 file and notification operations
 
-This runbook covers the Phase 4 release. Staging and production use separate private R2 buckets,
-D1 databases, secrets and email modes. Never print captured URLs, credentials, customer data,
-proposal capabilities, raw filenames or provider responses in release evidence.
+Production uses private `clientflow-files-production` R2, production D1, API-only secrets, and Resend.
+Local development uses isolated Wrangler storage and synthetic email capture. Never print captured
+URLs, credentials, customer data, proposal capabilities, raw filenames, or provider responses in
+release evidence.
 
 ## Release order
 
-1. Run the complete local quality gate and all staging/production Wrangler dry runs.
-2. Confirm `clientflow-files-staging` and `clientflow-files-production` exist and are bound only to
-   the API Worker. Bucket listing is an operator action and is never exposed by the application.
-3. Record the staging D1 Time Travel bookmark outside the repository, apply reviewed migrations,
-   then deploy API, start and client in that order.
-4. Run the guarded synthetic browser journey and negative authorization/file/retry checks. Remove
-   only the recorded synthetic D1 rows, captured email rows and R2 keys.
-5. Merge the green release commit. Record the production bookmark, apply the same migrations and
-   deploy the exact merged commit API first, followed by both frontends.
-6. Run production topology and browser smoke with an operator-controlled inbox. Production must
-   use Resend; capture mode and `EMAIL_CAPTURE_FAIL_RECIPIENT` are forbidden.
+1. Run the full local quality gate, file-enabled flagship E2E, negative authorization and retry
+   suites, schema check, and all three production Wrangler dry runs.
+2. Confirm the production R2 bucket exists, remains private, and is bound only to the API Worker.
+   Record the production D1 Time Travel bookmark and review pending migrations and Worker versions.
+3. After PR CI passes and the commit merges to `main`, apply reviewed production migrations and
+   deploy the exact commit: API, start, then client.
+4. Run custom-domain topology and read-only browser smoke, then controlled authentication, file,
+   notification, and Resend checks using an operator-controlled inbox. Do not enable capture mode or
+   run local stateful E2E against customer data.
 
 ## File recovery
 

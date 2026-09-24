@@ -1,10 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
+import { targets } from "../fixtures/foundation";
 
 const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-
-test.skip(e2eTarget !== "local", "The full accessibility journey uses isolated local routes.");
 
 test("prospect and login entry states pass automated AA checks at desktop and narrow widths", async ({
   page,

@@ -7,10 +7,7 @@
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "node fixtures/prepare-local-phase2.ts && playwright test",
-    "test:local": "node fixtures/prepare-local-phase2.ts && playwright test",
-    "test:staging": "E2E_TARGET=staging playwright test",
-    "test:demo": "E2E_TARGET=demo playwright test specs/demo-showcase.spec.ts",
-    "capture:demo": "node scripts/capture-demo-screenshots.mjs"
+    "test:local": "node fixtures/prepare-local-phase2.ts && playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

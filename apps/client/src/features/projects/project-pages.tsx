@@ -1,9 +1,26 @@
-import { Button, EmptyState, Progress, Textarea } from "@clientflow/ui";
+import {
+  Avatar,
+  Button,
+  Card,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  EmptyState,
+  Progress,
+  Separator,
+  Skeleton,
+  Textarea,
+} from "@clientflow/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { Link, NavLink, useParams } from "react-router";
+import { ClientGuard } from "../leads/owner-guard";
 import {
   addComment,
   clientProject,
@@ -14,14 +31,6 @@ import {
   projectMilestones,
   reviewMilestone,
 } from "./project-api";
-
-function ClientGuard({ children }: { children: React.ReactNode }) {
-  const session = useSession();
-  if (session.isPending) return <p role="status">Checking your secure session…</p>;
-  if (!session.data?.authenticated || session.data.kind !== "CLIENT")
-    return <Navigate replace to="/login" />;
-  return children;
-}
 
 type ActivityEventType = Awaited<ReturnType<typeof projectActivity>>["items"][number]["eventType"];
 const activityLabels: Record<ActivityEventType, string> = {
@@ -41,6 +50,10 @@ function activityLabel(eventType: ActivityEventType) {
   return activityLabels[eventType];
 }
 
+function projectTabClassName({ isActive }: { isActive: boolean }) {
+  return isActive ? "project-tab project-tab-active" : "project-tab";
+}
+
 export function DashboardPage() {
   return (
     <ClientGuard>
@@ -56,7 +69,22 @@ export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) 
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
-  if (projects.isPending) return <p role="status">Loading projects…</p>;
+  if (projects.isPending)
+    return (
+      <div aria-busy="true">
+        <p className="sr-only" role="status">
+          Loading projects…
+        </p>
+        <ul aria-hidden="true" className="lead-list">
+          {[0, 1, 2].map((key) => (
+            <li className="detail-card" key={key}>
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/3" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   if (projects.isError) return <p role="alert">{projects.error.message}</p>;
   const items = projects.data.pages.flatMap((page) => page.items);
   if (!items.length)
@@ -112,14 +140,19 @@ function Detail() {
       <p>
         {item.progress.approved}/{item.progress.total} milestones approved
       </p>
-      <nav>
-        <Link to="milestones">Milestones</Link>
-        {" · "}
-        <Link to="files">Files</Link>
-        {" · "}
-        <Link to="feedback">Feedback</Link>
-        {" · "}
-        <Link to="activity">Activity</Link>
+      <nav aria-label="Project sections" className="project-tabs">
+        <NavLink className={projectTabClassName} to="milestones">
+          Milestones
+        </NavLink>
+        <NavLink className={projectTabClassName} to="files">
+          Files
+        </NavLink>
+        <NavLink className={projectTabClassName} to="feedback">
+          Feedback
+        </NavLink>
+        <NavLink className={projectTabClassName} to="activity">
+          Activity
+        </NavLink>
       </nav>
       {item.previewUrl ? (
         <a href={item.previewUrl} rel="noreferrer noopener" target="_blank">
@@ -201,9 +234,33 @@ export function ProjectMilestonesPage() {
                   }
                   value={feedback[item.id] ?? ""}
                 />
-                <Button onClick={() => mutation.mutate({ id: item.id, action: "request-changes" })}>
-                  Request changes
-                </Button>
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline">Request changes</Button>
+                  </DialogTrigger>
+                  <DialogContent aria-describedby={`milestone-changes-description-${item.id}`}>
+                    <DialogHeader>
+                      <DialogTitle>Request changes to “{item.title}”?</DialogTitle>
+                      <DialogDescription id={`milestone-changes-description-${item.id}`}>
+                        The owner will be notified and this milestone moves back to in progress.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <DialogClose asChild>
+                        <Button variant="outline">Cancel</Button>
+                      </DialogClose>
+                      <DialogClose asChild>
+                        <Button
+                          onClick={() =>
+                            mutation.mutate({ id: item.id, action: "request-changes" })
+                          }
+                        >
+                          Confirm request
+                        </Button>
+                      </DialogClose>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
                 <Button onClick={() => mutation.mutate({ id: item.id, action: "approve" })}>
                   Approve
                 </Button>
@@ -250,15 +307,29 @@ export function ProjectFeedbackPage() {
         <h1>Feedback</h1>
         {!comments.data.length ? (
           <EmptyState title="No feedback yet" description="Start the project conversation here." />
-        ) : null}
-        <ol className="activity-list">
-          {comments.data.map((comment) => (
-            <li key={String(comment.id)}>
-              <strong>{String(comment.authorName)}</strong>
-              <p>{String(comment.content)}</p>
-            </li>
-          ))}
-        </ol>
+        ) : (
+          <Card>
+            <ol className="space-y-4">
+              {comments.data.map((comment, index) => (
+                <li key={String(comment.id)}>
+                  {index > 0 ? <Separator className="mb-4" /> : null}
+                  <div className="flex items-start gap-3">
+                    <Avatar alt={String(comment.authorName)} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <strong>{String(comment.authorName)}</strong>
+                        <time className="text-xs text-muted-foreground">
+                          {new Date(comment.createdAt).toLocaleString()}
+                        </time>
+                      </div>
+                      <p>{String(comment.content)}</p>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        )}
         <form onSubmit={submit}>
           <label htmlFor="feedback">Add feedback</label>
           <Textarea

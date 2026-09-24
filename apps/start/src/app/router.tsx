@@ -21,16 +21,6 @@ export const router = createBrowserRouter([
         path: "start",
         lazy: async () => ({ Component: (await import("../features/home/home-page")).HomePage }),
       },
-      ...(import.meta.env.VITE_DEMO_MODE === "true"
-        ? [
-            {
-              path: "demo",
-              lazy: async () => ({
-                Component: (await import("../features/demo/demo-page")).DemoPage,
-              }),
-            },
-          ]
-        : []),
       {
         path: "inquiry",
         lazy: async () => ({

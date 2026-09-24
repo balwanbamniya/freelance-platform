@@ -1,6 +1,6 @@
 # P5-03 hardening evidence
 
-This is the local hardening evidence and isolated-staging status for accessibility, bounded performance, and abuse controls. It is not a production release approval. P5-04 owns production promotion.
+This records local hardening and historical release evidence for accessibility, bounded performance, and abuse controls. It is not a production release approval. P5-04 owns production promotion.
 
 ## Accessibility
 
@@ -16,20 +16,20 @@ Worker tests count the D1 prepare calls for file and activity pages at limits 1 
 
 ## Abuse and isolation boundaries
 
-All business mutations require an exact browser `Origin`: the start origin for inquiry/proposal writes and the client origin for cookie-authenticated operations, including binary uploads. Missing, foreign, and cross-app origins receive 403 before a mutation. Existing inquiry, authentication, and proposal controls remain in place. Authenticated uploads additionally consume independent 60-second user/IP counters (10/30); comments use 30/60. Limits use separate namespaces for local, staging, and production, and the read-only demo has no write-limit bindings or write routes. A missing required binding fails closed with 429. Keys use the authenticated user and Cloudflare's `CF-Connecting-IP` header, never a caller-provided forwarding header. Cloudflare Worker rate-limit counters are location-local, so they are abuse friction rather than globally exact quotas.
+All business mutations require an exact browser `Origin`: the start origin for inquiry/proposal writes and the client origin for cookie-authenticated operations, including binary uploads. Missing, foreign, and cross-app origins receive 403 before a mutation. Existing inquiry, authentication, and proposal controls remain in place. Authenticated uploads additionally consume independent 60-second user/IP counters (10/30); comments use 30/60. Current limits use separate namespaces for local and production. A missing required binding fails closed with 429. Keys use the authenticated user and Cloudflare's `CF-Connecting-IP` header, never a caller-provided forwarding header. Cloudflare Worker rate-limit counters are location-local, so they are abuse friction rather than globally exact quotas.
 
 Tests cover independent keys, rejection, window recovery, absent bindings, Origin rejection, and the absence of file/comment/activity/notification writes after rejection. Existing Worker regression tests cover cross-workspace access, proposal token/cache constraints, unsafe text rendering, and redacted request logs. No production resources were used for local fixtures.
 
 ## Validation record
 
 - Local `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm --filter @clientflow/db run db:check`, `git diff --check`, and all three staging dry-runs passed. The full root `pnpm test` passed with 45 API unit tests, 82 Worker tests, and 15 local Playwright journeys (one demo-only target skipped). Final targeted runs passed 83 Worker tests after the added proposal-Origin case, nine client-shell tests including failed-login focus, and the synthetic flagship journey with run-unique `.example.test` identity and duplicate-request assertions. A file-browser async test needed a longer explicit wait under parallel package load; it passed independently and in the full rerun.
-- Staging deployment is API then start then client, with no schema migration in this workstream. Authenticated synthetic staging checks must be recorded separately from anonymous smoke.
-- Public-artifact review covers changed source, frontend bundles, demo screenshots/docs, and tracked files for secret-like material and real customer identifiers. This review is not a substitute for rotating a credential if one is ever found.
+- Current production deployment order is API, start, then client, with no schema migration in this workstream. Controlled production checks are recorded separately from local browser evidence.
+- Public-artifact review covers changed source, frontend bundles, local synthetic screenshots/docs, and tracked files for secret-like material and real customer identifiers. This review is not a substitute for rotating a credential if one is ever found.
 
 Artifact review found no private-key/API-key signatures in the built start/client assets or the reviewed demo screenshot/documentation; the API deployment output had no `.dev.vars` copy after its sanitizer ran. The committed demo screenshot was visually inspected: it shows synthetic names and a harmless text-file summary, with no addresses, capability tokens, request IDs, or private object keys. The demo dry-run listed only its dedicated D1/R2 resources and public, email-disabled configuration. This is a scoped audit of the changed public artifacts, not proof about unrelated historical commits.
 
-Staging publication is blocked at the API step: the Wrangler CLI reports no authenticated session or `CLOUDFLARE_API_TOKEN` in this non-interactive environment. No P5-03 API/start/client staging Worker was published, so current remote staging smoke would test older code and is not counted. Resume after the operator authenticates Wrangler outside the repository; rerun dry-runs, deploy API → start → client, then run read-only smoke and authenticated synthetic checks. Never paste a token into source, docs, or chat.
+Historical limitation: on 2026-09-23 the unauthenticated Wrangler CLI prevented the planned release, so that work did not change production. The staging environment was subsequently retired. Current release preparation uses local CI, production dry runs and the custom-domain checks in `CLOUDFLARE.md`. Never paste a token into source, docs, or chat.
 
 ## Explicit limitations
 
-Automated axe findings are only part of WCAG evidence. A human keyboard/zoom/contrast pass is still required before marking the accessibility checklist line complete. The local preview reports uncompressed transfer-size accounting; deployed CDN compression and cache latency need separate observation. Staging evidence never implies production readiness.
+Automated axe findings are only part of WCAG evidence. A human keyboard/zoom/contrast pass is still required before marking the accessibility checklist line complete. The local preview reports uncompressed transfer-size accounting; deployed CDN compression and cache latency need separate observation. Historical non-production evidence does not imply production readiness.

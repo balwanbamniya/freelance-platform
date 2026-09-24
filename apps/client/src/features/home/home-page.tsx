@@ -1,21 +1,8 @@
-import { Button } from "@clientflow/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate } from "react-router";
-import { logout } from "../auth/auth-api";
-import { sessionQueryKey, useSession } from "../auth/auth-query";
+import { Link, Navigate } from "react-router";
+import { useSession } from "../auth/auth-query";
 
 export function HomePage() {
   const session = useSession();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const signOut = useMutation({
-    mutationFn: logout,
-    onSuccess: () => {
-      queryClient.setQueryData(sessionQueryKey, { authenticated: false });
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
-      navigate("/login", { replace: true });
-    },
-  });
 
   if (session.isPending) {
     return <p role="status">Checking your secure session…</p>;
@@ -41,14 +28,6 @@ export function HomePage() {
         Workspace: <strong>{session.data.workspaces[0]?.name}</strong>
       </p>
       <Link to="/admin">Open owner console</Link>
-      {signOut.error ? (
-        <p className="form-error" role="alert">
-          {signOut.error.message}
-        </p>
-      ) : null}
-      <Button disabled={signOut.isPending} onClick={() => signOut.mutate()} variant="outline">
-        {signOut.isPending ? "Signing out…" : "Sign out"}
-      </Button>
     </section>
   );
 }

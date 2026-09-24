@@ -1,10 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
-
-test.skip(
-  e2eTarget !== "local",
-  "This deterministic cross-app journey uses synthetic local API fixtures.",
-);
+import { targets } from "../fixtures/foundation";
 
 test("submits an inquiry and qualifies it in the owner console", async ({ page }) => {
   let submittedBrief: Record<string, unknown> = {};
@@ -18,9 +13,9 @@ test("submits an inquiry and qualifies it in the owner console", async ({ page }
   });
 
   await page.goto(`${targets.start}/inquiry`);
-  await page.getByRole("button", { name: "Web application" }).click();
+  await page.getByRole("radio", { name: "Web application" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "User accounts" }).click();
+  await page.getByRole("checkbox", { name: "User accounts" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("radio", { name: "Ready to build" }).click();
   await page.getByLabel("Working budget").selectOption("2k-5k");

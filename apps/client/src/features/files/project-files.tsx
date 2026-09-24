@@ -1,9 +1,10 @@
 import { Button, EmptyState, Input, Progress } from "@clientflow/ui";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Navigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { apiBaseUrl } from "../../lib/api-client";
 import { useSession } from "../auth/auth-query";
+import { ClientGuard } from "../leads/owner-guard";
 import { ownerFiles, ownerKeys, ownerMilestones } from "../operations/owner-api";
 import {
   clientProject,
@@ -217,20 +218,21 @@ export function ProjectFilesPage() {
     queryFn: () => clientProject(projectId),
     enabled: Boolean(projectId && session.data?.authenticated && session.data.kind === "CLIENT"),
   });
-  if (session.isPending) return <p role="status">Checking your secure session…</p>;
-  if (!session.data?.authenticated || session.data.kind !== "CLIENT")
-    return <Navigate replace to="/login" />;
   return (
-    <FileBrowser
-      filesKey={projectKeys.files(projectId)}
-      list={(cursor) => projectFiles(projectId, cursor)}
-      milestones={milestones.data ?? []}
-      projectStatus={project.data?.status ?? ""}
-      uploadUrl={(file, milestoneId) =>
-        `${apiBaseUrl()}/api/projects/${projectId}/files?filename=${encodeURIComponent(file.name)}${milestoneId ? `&milestoneId=${encodeURIComponent(milestoneId)}` : ""}`
-      }
-      downloadUrl={(fileId) => `${apiBaseUrl()}/api/projects/${projectId}/files/${fileId}/download`}
-    />
+    <ClientGuard>
+      <FileBrowser
+        filesKey={projectKeys.files(projectId)}
+        list={(cursor) => projectFiles(projectId, cursor)}
+        milestones={milestones.data ?? []}
+        projectStatus={project.data?.status ?? ""}
+        uploadUrl={(file, milestoneId) =>
+          `${apiBaseUrl()}/api/projects/${projectId}/files?filename=${encodeURIComponent(file.name)}${milestoneId ? `&milestoneId=${encodeURIComponent(milestoneId)}` : ""}`
+        }
+        downloadUrl={(fileId) =>
+          `${apiBaseUrl()}/api/projects/${projectId}/files/${fileId}/download`
+        }
+      />
+    </ClientGuard>
   );
 }
 

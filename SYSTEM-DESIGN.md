@@ -57,7 +57,8 @@ Inquiry
 
 ### G2. Be usable for real client work
 
-The architecture must be safe enough to hold real client/project information. Public source code and public demos must be separated from production data.
+The architecture must be safe enough to hold real client/project information. Public source and
+portfolio evidence must never expose production data.
 
 ### G3. Be immediately legible as a portfolio project
 
@@ -157,13 +158,7 @@ Capabilities:
 - delivery uploads;
 - feedback/revision handling;
 - activity inspection;
-- later analytics/demo administration.
-
-### 4.4 Demo Visitor
-
-Optional later portfolio user.
-
-Capabilities should operate exclusively on synthetic demo data and should be either read-only or safely resettable.
+- later analytics administration.
 
 ## 5. Core Business Workflows
 
@@ -444,8 +439,8 @@ Important workflow events shall be recorded and exposed as a project/owner timel
 ### FR-11: Owner operating console
 The owner shall manage leads, proposals, clients, projects, and milestones from `/admin` within `apps/client`.
 
-### FR-12: Public demo
-A later version should offer a safe synthetic demo workspace for portfolio visitors.
+### FR-12: Portfolio evidence
+Portfolio evidence may use local synthetic fixtures and screenshots without exposing customer data.
 
 ## 7. Non-Functional Requirements
 
@@ -976,7 +971,7 @@ Mitigation:
 
 ### Threat: production-data exposure through public portfolio
 Mitigation:
-- separate demo data/environment;
+- local synthetic fixtures for public evidence;
 - synthetic screenshots;
 - no DB dumps/secrets in repository;
 - logs avoid sensitive payloads.
@@ -1109,7 +1104,6 @@ Add explicit negative E2E/integration coverage for cross-client project access.
 
 At minimum:
 - local development;
-- preview/staging;
 - production.
 
 Production logical domains:
@@ -1145,7 +1139,7 @@ Strong proof points:
 - activity history;
 - comprehensive E2E workflow;
 - architecture documentation;
-- synthetic interactive demo.
+- synthetic screenshots captured from local fixtures.
 
 Do not add superficial features solely to lengthen the tech stack.
 
@@ -1195,7 +1189,7 @@ Do not add superficial features solely to lengthen the tech stack.
 - milestone/file notifications.
 
 ### Phase 5 — public showcase hardening
-- synthetic demo workspace;
+- synthetic local fixtures;
 - architecture documentation/screens;
 - performance review;
 - stronger rate limits;

@@ -8,13 +8,9 @@ export const sessionLifetimeSeconds = 30 * 24 * 60 * 60;
 
 export function sessionCookieOptions(env: Cloudflare.Env) {
   const secure = env.AUTH_COOKIE_SECURE === "true";
-  const sameSite = env.AUTH_COOKIE_SAME_SITE;
+  const sameSite = String(env.AUTH_COOKIE_SAME_SITE);
 
-  if (sameSite !== "Lax" && sameSite !== "None") {
-    throw new InternalError();
-  }
-
-  if (sameSite === "None" && !secure) {
+  if (sameSite !== "Lax") {
     throw new InternalError();
   }
 
@@ -22,7 +18,7 @@ export function sessionCookieOptions(env: Cloudflare.Env) {
     httpOnly: true,
     maxAge: sessionLifetimeSeconds,
     path: "/",
-    sameSite,
+    sameSite: "Lax",
     secure,
   } as const;
 }

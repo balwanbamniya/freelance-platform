@@ -1,4 +1,4 @@
--- Synthetic, deterministic development/staging data. Never replace these values with customer data.
+-- Synthetic, deterministic local development data. Never replace these values with customer data.
 INSERT INTO `users` (`id`, `email`, `name`, `avatar_url`, `created_at`, `updated_at`)
 VALUES
   ('00000000-0000-4000-8000-000000000001', 'owner@clientflow.test', 'Synthetic Owner', NULL, 1767225600000, 1767225600000),
@@ -14,8 +14,8 @@ INSERT INTO `workspaces` (`id`, `owner_user_id`, `name`, `slug`, `created_at`, `
 VALUES (
   '00000000-0000-4000-8000-000000000101',
   '00000000-0000-4000-8000-000000000001',
-  'ClientFlow Demo',
-  'clientflow-demo',
+  'ClientFlow Development',
+  'clientflow-development',
   1767225600000,
   1767225600000
 )

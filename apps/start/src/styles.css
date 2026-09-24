@@ -1,9 +1,10 @@
 @import "tailwindcss";
+@import "../../../packages/ui/src/tokens.css";
 @source "../../../packages/ui/src";
 
 :root {
-  color: #172033;
-  background: #f6f8fc;
+  color: var(--color-fg);
+  background: var(--color-bg);
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;

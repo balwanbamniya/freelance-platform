@@ -18,7 +18,7 @@ type TurnstileApi = {
       "response-field": false;
       sitekey: string;
       size: "flexible";
-      theme: "light";
+      theme: "auto" | "dark" | "light";
     },
   ): TurnstileWidgetId;
   reset(widgetId: TurnstileWidgetId): void;
@@ -34,6 +34,7 @@ export type InquiryVerificationProps = {
   action?: string;
   onToken(token: string | undefined): void;
   resetSignal: number;
+  theme?: "auto" | "dark" | "light";
 };
 
 function siteKey() {
@@ -74,6 +75,7 @@ export function TurnstileWidget({
   action = "inquiry_submit",
   onToken,
   resetSignal,
+  theme = "light",
 }: InquiryVerificationProps) {
   const container = useRef<HTMLDivElement>(null);
   const widgetId = useRef<TurnstileWidgetId | undefined>(undefined);
@@ -106,7 +108,7 @@ export function TurnstileWidget({
           "response-field": false,
           sitekey: siteKey(),
           size: "flexible",
-          theme: "light",
+          theme,
         });
       })
       .catch(() => {
@@ -124,7 +126,7 @@ export function TurnstileWidget({
       widgetId.current = undefined;
       onToken(undefined);
     };
-  }, [action, onToken]);
+  }, [action, onToken, theme]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetId.current && window.turnstile) {

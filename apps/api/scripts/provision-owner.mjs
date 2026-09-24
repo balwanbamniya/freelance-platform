@@ -71,8 +71,8 @@ function runWrangler(args, capture = false) {
 export function main() {
   const environment = option("--env") ?? "local";
 
-  if (environment !== "local" && environment !== "staging" && environment !== "production") {
-    throw new Error("--env must be local, staging, or production");
+  if (environment !== "local" && environment !== "production") {
+    throw new Error("--env must be local or production");
   }
 
   const input = loadInput();

@@ -1,3 +1,4 @@
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@clientflow/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useSession } from "../auth/auth-query";
@@ -40,28 +41,31 @@ export function NotificationPage() {
         {retry.isError ? <p role="alert">{retry.error.message}</p> : null}
         {deliveries.data?.length === 0 ? <p>No notification deliveries yet.</p> : null}
         {deliveries.data?.map((delivery) => (
-          <article className="panel" key={String(delivery.id)}>
-            <h2>{String(delivery.template).replaceAll("_", " ")}</h2>
-            <p>
-              <strong>{String(delivery.state)}</strong> · {String(delivery.recipientEmail)}
-            </p>
-            <p>
-              Attempts: {String(delivery.attemptCount)} · Last attempt:{" "}
-              {time(delivery.lastAttemptAt)}
-            </p>
-            {delivery.failureCode ? <p>Diagnosis: {String(delivery.failureCode)}</p> : null}
-            <p>Created: {time(delivery.createdAt)}</p>
-            <a href={String(delivery.resourcePath)}>Open related record</a>
-            {delivery.state === "FAILED" || delivery.state === "SENDING" ? (
-              <button
-                disabled={retry.isPending}
-                onClick={() => retry.mutate(String(delivery.id))}
-                type="button"
-              >
-                {retry.isPending ? "Retrying…" : "Retry delivery"}
-              </button>
-            ) : null}
-          </article>
+          <Card key={String(delivery.id)}>
+            <CardHeader>
+              <CardTitle>{String(delivery.template).replaceAll("_", " ")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p>
+                <strong>{String(delivery.state)}</strong> · {String(delivery.recipientEmail)}
+              </p>
+              <p>
+                Attempts: {String(delivery.attemptCount)} · Last attempt:{" "}
+                {time(delivery.lastAttemptAt)}
+              </p>
+              {delivery.failureCode ? <p>Diagnosis: {String(delivery.failureCode)}</p> : null}
+              <p>Created: {time(delivery.createdAt)}</p>
+              <a href={String(delivery.resourcePath)}>Open related record</a>
+              {delivery.state === "FAILED" || delivery.state === "SENDING" ? (
+                <Button
+                  disabled={retry.isPending}
+                  onClick={() => retry.mutate(String(delivery.id))}
+                >
+                  {retry.isPending ? "Retrying…" : "Retry delivery"}
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
         ))}
       </section>
     </OwnerGuard>

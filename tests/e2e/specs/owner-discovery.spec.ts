@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
-
-test.skip(e2eTarget !== "local", "Uses deterministic synthetic browser fixtures.");
+import { targets } from "../fixtures/foundation";
 
 test("owner summary and filtered lead pages stay in the authenticated product", async ({
   page,

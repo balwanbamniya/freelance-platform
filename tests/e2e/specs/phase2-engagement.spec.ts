@@ -1,11 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
+import { targets } from "../fixtures/foundation";
 import { phase2Ids, phase2Tokens } from "../fixtures/local-phase2";
-
-test.skip(
-  e2eTarget !== "local",
-  "The deterministic Phase 2 journey uses isolated local D1 sessions.",
-);
 
 test("owner and client complete a revision, approval, delivery, and completion journey", async ({
   browser,
@@ -71,6 +66,7 @@ test("owner and client complete a revision, approval, delivery, and completion j
   await client.getByRole("link", { name: "Milestones" }).click();
   await client.getByLabel("Feedback for Design review").fill("Please tighten the mobile spacing.");
   await client.getByRole("button", { name: "Request changes" }).click();
+  await client.getByRole("button", { name: "Confirm request" }).click();
   await expect(client.getByText("CHANGES_REQUESTED")).toBeVisible();
 
   await owner.reload();

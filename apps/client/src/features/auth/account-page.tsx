@@ -1,25 +1,18 @@
-import { Button } from "@clientflow/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Navigate, useNavigate } from "react-router";
-import { logout } from "./auth-api";
-import { sessionQueryKey, useSession } from "./auth-query";
+import { RouteGuard } from "../leads/owner-guard";
+import { useSession } from "./auth-query";
 
 export function AccountPage() {
-  const session = useSession();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const signOut = useMutation({
-    mutationFn: logout,
-    onSuccess: () => {
-      queryClient.setQueryData(sessionQueryKey, { authenticated: false });
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
-      navigate("/login", { replace: true });
-    },
-  });
+  return (
+    <RouteGuard>
+      <AccountDetails />
+    </RouteGuard>
+  );
+}
 
-  if (session.isPending) return <p role="status">Checking your secure session…</p>;
-  if (session.isError) return <p role="alert">{session.error.message}</p>;
-  if (!session.data?.authenticated) return <Navigate replace to="/login" />;
+function AccountDetails() {
+  const session = useSession();
+
+  if (!session.data?.authenticated) return null;
 
   return (
     <section className="auth-card" aria-labelledby="account-title">
@@ -33,14 +26,7 @@ export function AccountPage() {
       ) : (
         <p>You are signed in as an owner.</p>
       )}
-      {signOut.error ? (
-        <p className="form-error" role="alert">
-          {signOut.error.message}
-        </p>
-      ) : null}
-      <Button disabled={signOut.isPending} onClick={() => signOut.mutate()} variant="outline">
-        {signOut.isPending ? "Signing out…" : "Sign out"}
-      </Button>
+      <p>Use “Sign out” in the navigation above to end your session.</p>
     </section>
   );
 }

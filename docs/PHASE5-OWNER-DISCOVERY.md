@@ -68,12 +68,13 @@ for project pages of sizes 1 and 100. Local `EXPLAIN QUERY PLAN` observed worksp
 for leads/proposals and composite workspace/status/date indexes for clients/projects. The local
 migration applied successfully and Drizzle's migration check passed.
 
-Staging migration `0014_owner_discovery_audit.sql` was applied on 2026-09-23 after both API and
+Historical release evidence: staging migration `0014_owner_discovery_audit.sql` was applied on 2026-09-23 after both API and
 client staging dry-runs. The staging API and client Workers were deployed at versions
 `0510b277-a331-456e-94bb-dcbbf31adc43` and
 `7ba23379-9f95-4f72-8671-c9d6d8e54514`, respectively. A second remote migration list
 reported no pending migrations. The read-only staging Playwright smoke passed (5 checks); its
 authenticated owner scenarios were intentionally skipped because staging credentials and mutable
 fixture setup are not part of that smoke. Local browser and Worker suites cover the owner flow,
-but an authenticated staging owner check and CI/merge are still required before the production
-recovery/deployment gate in `CLOUDFLARE.md`. Production was not changed in this work.
+The staging environment was later retired. Current release preparation requires CI, production
+recovery preparation, dry runs, and controlled custom-domain checks per `CLOUDFLARE.md`. Production
+was not changed by the 2026-09-23 work.

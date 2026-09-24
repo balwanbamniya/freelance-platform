@@ -10,7 +10,7 @@ part of this repository.
 - Node.js 24, matching `.nvmrc`
 - Corepack with pnpm 12.3.4, matching the root `packageManager`
 - A Chromium browser installed by Playwright for end-to-end checks
-- Wrangler authentication only for remote staging operations
+- Wrangler authentication for production operations
 
 From a fresh checkout:
 
@@ -68,9 +68,9 @@ WORKSPACE_SLUG='example-workspace' \
 pnpm --filter @clientflow/api run owner:provision -- --env local
 ```
 
-Use `--env staging` only against an intentionally empty remote staging database. The command
-hardcodes `OWNER`, creates the identity/workspace/membership in one D1 batch, refuses a second
-workspace, verifies the invariant, and removes its permission-restricted temporary SQL file.
+The provisioning command hardcodes `OWNER`, creates the identity/workspace/membership in one D1
+batch, refuses a second workspace, verifies the invariant, and removes its permission-restricted
+temporary SQL file.
 Production provisioning uses the committed default production D1 binding and must be run only for an
 intentionally empty database, following `docs/PHASE2-OPERATIONS.md`. The command still refuses a
 second workspace and does not accept a role input.
@@ -111,36 +111,25 @@ pnpm --filter @clientflow/api run test:workers
 pnpm --filter @clientflow/api run db:smoke:local
 pnpm --filter @clientflow/api run owner:smoke:local
 pnpm --filter @clientflow/e2e run test:local
-pnpm --filter @clientflow/e2e run test:staging
 ```
 
-Local E2E starts the three applications automatically. Staging E2E never deploys or mutates
-resources; it checks the fixed `clientflow-*-staging.balwanbstudio.workers.dev` endpoints.
+Local E2E starts the three applications automatically and uses synthetic data in local D1.
 
-## CI and staging
+## CI and production
 
 `.github/workflows/ci.yml` runs the frozen install and all five root gates on pull requests targeting
-`main`. `.github/workflows/staging-e2e.yml` runs the deployed staging smoke manually and after pushes
-to `main`. Both workflows use Node 24, pnpm 12.3.4, Chromium only, read-only repository permissions,
-and upload Playwright diagnostics only after a failure.
+`main`. It uses Node 24, pnpm 12.3.4, Chromium, read-only repository permissions, and uploads
+Playwright diagnostics only after a failure.
 
-The staging job assumes the three Workers already exist. It does not receive Cloudflare credentials
-and cannot deploy. Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the reviewed migration, deployment,
-smoke, and recovery order. Follow [migrations/README.md](migrations/README.md) for migration naming
+Follow [CLOUDFLARE.md](CLOUDFLARE.md) for the reviewed migration, deployment, smoke, and recovery
+order. Follow [migrations/README.md](migrations/README.md) for migration naming
 and forward-fix rules. Phase 3 capture and conversion controls are documented in
 [docs/PHASE3-OPERATIONS.md](docs/PHASE3-OPERATIONS.md).
 
-## Public product demo
+## Owner operations
 
 Owner search, bounded collection paging, workspace-scoped summaries, and audit semantics are
 documented in [the P5-02 owner-discovery guide](docs/PHASE5-OWNER-DISCOVERY.md).
-
-The read-only synthetic tour is available at
-[`clientflow-start-demo.balwanbstudio.workers.dev/demo`](https://clientflow-start-demo.balwanbstudio.workers.dev/demo).
-It is backed by a separate demo API, D1 database, and private R2 bucket. It has no production
-bindings or email/auth/Turnstile secrets, and the API permits only the redacted overview endpoint.
-See [the portfolio-demo documentation](docs/PORTFOLIO-DEMO.md) for the security boundary,
-conversion behavior, screenshots, limitations, and repeatable smoke checks.
 
 ## Troubleshooting
 
@@ -154,8 +143,8 @@ conversion behavior, screenshots, limitations, and repeatable smoke checks.
   explicitly permits only their required build scripts.
 - **Local D1 state is stale:** list migrations before applying them. Use `db:smoke:local` when you
   need a clean disposable proof rather than deleting normal Wrangler state.
-- **CORS fails:** confirm the browser origin exactly matches `APP_ORIGINS` for the selected Worker
-  environment and that `VITE_API_URL` names the matching public API origin.
+- **CORS fails:** confirm the browser origin exactly matches `APP_ORIGINS` for local development or
+  production and that `VITE_API_URL` names the matching API origin.
 - **Magic-link requests fail locally:** confirm local D1 migrations are applied, `.dev.vars`
   contains the auth and email secrets, the request originates from `http://127.0.0.1:5174`, and the
   configured Resend sender domain is verified.
@@ -169,3 +158,9 @@ conversion behavior, screenshots, limitations, and repeatable smoke checks.
   configuration deliberately uses one worker to keep Worker processes and browser servers stable.
 
 Do not commit `.env`, `.dev.vars`, database exports, SQLite files, tokens, or customer records.
+
+## Command to view local magic link on terminal
+
+```sh
+pnpm --filter @clientflow/api exec wrangler d1 execute DB --local --env local --json --command "SELECT * FROM e2e_email_outbox ORDER BY created_at DESC LIMIT 3;"
+```
