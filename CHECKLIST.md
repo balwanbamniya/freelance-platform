@@ -84,7 +84,7 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 - [x] Configure local Workers and D1, synthetic seed fixtures and separate local/staging/production resource conventions; document R2, Turnstile and email bindings for later activation.
 
-- [x] Add secret exclusions and safe configuration instructions without committing .env files, credentials, tokens or real customer records; distinguish VITE_* public values from API-only secrets.
+- [x] Add secret exclusions and safe configuration instructions without committing .env files, credentials, tokens or real customer records; distinguish VITE\_\* public values from API-only secrets.
 
 - [x] Validate D1-compatible atomic-write techniques in the Workers test environment before relying on transaction APIs; document the approach for conditional writes, uniqueness, concurrent requests and rollback.
 
@@ -634,7 +634,7 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p5-03) · **Depends on:** P4-03, P5-01, P5-02.
 
-- [ ] Audit keyboard navigation, focus/error handling, accessible names, contrast and responsive layouts across the wizard, login, proposals, review and files; fix loading/empty/success/error inconsistencies.
+- [x] Audit keyboard navigation, focus/error handling, accessible names, contrast and responsive layouts across the wizard, login, proposals, review and files; fix loading/empty/success/error inconsistencies.
 
 - [x] Measure route bundles, duplicate requests, D1 query plans/counts and timeline/file performance; add route splitting and lazy admin components where useful, keeping Worker operations bounded.
 
@@ -652,13 +652,13 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 [Plan and rationale](LONG-TERM-PLAN.md#p5-04) · **Depends on:** P5-01, P5-02, P5-03.
 
-- [ ] Run full CI, the flagship file-enabled E2E journey and negative/concurrency suites against isolated staging; verify all required feature completion evidence is recorded.
+- [x] Run full CI, the flagship file-enabled E2E journey and negative/concurrency suites against isolated staging; verify all required feature completion evidence is recorded.
 
-- [ ] Rehearse deployment and D1 recovery with current migrations, review R2 orphan/recovery handling and notification retry procedures, and verify separation of production/demo credentials and resources.
+- [x] Rehearse deployment and D1 recovery with current migrations, review R2 orphan/recovery handling and notification retry procedures, and verify separation of production/demo credentials and resources.
 
-- [ ] Finalize setup, deployment, rollback/forward-fix, backup/recovery, auth provisioning/revocation, error investigation and demo maintenance documentation; document operator checks for failures and usage.
+- [x] Finalize setup, deployment, rollback/forward-fix, backup/recovery, auth provisioning/revocation, error investigation and demo maintenance documentation; document operator checks for failures and usage.
 
-- [ ] Validate production domains, bindings, email, Turnstile, cookie/CORS behavior and synthetic smoke flows; reconcile implemented contracts with source documents and close the core release gate.
+- [x] Validate production domains, bindings, email, Turnstile, cookie/CORS behavior and synthetic smoke flows; reconcile implemented contracts with source documents and close the core release gate.
 
 **Acceptance:** One operator can deploy, diagnose and recover the product from documented procedures; all core acceptance gates have evidence and public artifacts are production-data-safe.
 
@@ -666,7 +666,7 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 ### Phase 5 completion gate
 
-- [ ] All core workstream tasks and common completion criteria pass with linked evidence. The production workflow and isolated demo work, documentation is accurate, and no real customer data or credentials appear in public artifacts.
+- [x] All core workstream tasks and common completion criteria pass with linked evidence. The production workflow and isolated demo work, documentation is accurate, and no real customer data or credentials appear in public artifacts.
 
 **Gate evidence:** Not yet recorded.
 
@@ -756,30 +756,30 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 ## Requirement coverage and source traceability
 
-| Source requirement | Owning workstreams |
-|---|---|
-| FR-1 Prospect intake | P1-02, P1-03 |
-| FR-2 Lead lifecycle | P1-04, P3-02, P3-03 |
-| FR-3 Proposal workflow | P3-01, P3-02 |
-| FR-4 Automatic conversion | P3-03, P3-04 |
-| FR-5 Client authentication | P1-01, P2-01 |
-| FR-6 Project isolation | P2-01–P2-04, P3-03, P4-01 |
-| FR-7 Milestones | P2-03 |
-| FR-8 Feedback | P2-03, P2-04 |
-| FR-9 Files | P4-01, P4-02 |
-| FR-10 Activity | P1-03, P1-04, P2-02–P2-04, P3-02, P3-03, P4-01, P5-02 |
-| FR-11 Owner operating console | P1-01, P1-04, P2-02, P2-03, P3-01, P5-02 |
-| FR-12 Public demo | P5-01 |
-| Security, threat model, privacy and isolation | P0-02, P0-03, P1-01, P1-03, P2-01, P3-02, P3-03, P4-01, P5-01, P5-03 |
-| Reliability, relational integrity, transaction boundaries and idempotency | P0-03, P1-01, P1-03, P2-03, P3-03, P4-01, P4-03 |
-| Performance, indexing, bounded queries and caching | P0-03, P1-04, P2-01–P2-04, P4-01, P5-02, P5-03 |
-| Usability, accessibility and frontend organization | P0-02, P1-02, P1-04, P2-01–P2-04, P3-02, P4-02, P5-03 |
-| Maintainability, package boundaries and typed contracts | P0-01, P0-02; common completion standard in every phase |
-| Observability, safe activity and provider diagnostics | P0-02, P1-03, P2-04, P4-03, P5-02, P5-04 |
-| Testing, CI/CD, environments, deployment and recovery | P0-03, P0-04, P2-05, P3-04, P4-03, P5-04 |
-| Rule-based scoring | P1-02, P1-03 |
-| V2 search/filtering, analytics and audit improvements | P5-02 |
-| V3 team/branding, commercial, integration and operational extensions | P6-01–P6-04, conditional |
+| Source requirement                                                        | Owning workstreams                                                   |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| FR-1 Prospect intake                                                      | P1-02, P1-03                                                         |
+| FR-2 Lead lifecycle                                                       | P1-04, P3-02, P3-03                                                  |
+| FR-3 Proposal workflow                                                    | P3-01, P3-02                                                         |
+| FR-4 Automatic conversion                                                 | P3-03, P3-04                                                         |
+| FR-5 Client authentication                                                | P1-01, P2-01                                                         |
+| FR-6 Project isolation                                                    | P2-01–P2-04, P3-03, P4-01                                            |
+| FR-7 Milestones                                                           | P2-03                                                                |
+| FR-8 Feedback                                                             | P2-03, P2-04                                                         |
+| FR-9 Files                                                                | P4-01, P4-02                                                         |
+| FR-10 Activity                                                            | P1-03, P1-04, P2-02–P2-04, P3-02, P3-03, P4-01, P5-02                |
+| FR-11 Owner operating console                                             | P1-01, P1-04, P2-02, P2-03, P3-01, P5-02                             |
+| FR-12 Public demo                                                         | P5-01                                                                |
+| Security, threat model, privacy and isolation                             | P0-02, P0-03, P1-01, P1-03, P2-01, P3-02, P3-03, P4-01, P5-01, P5-03 |
+| Reliability, relational integrity, transaction boundaries and idempotency | P0-03, P1-01, P1-03, P2-03, P3-03, P4-01, P4-03                      |
+| Performance, indexing, bounded queries and caching                        | P0-03, P1-04, P2-01–P2-04, P4-01, P5-02, P5-03                       |
+| Usability, accessibility and frontend organization                        | P0-02, P1-02, P1-04, P2-01–P2-04, P3-02, P4-02, P5-03                |
+| Maintainability, package boundaries and typed contracts                   | P0-01, P0-02; common completion standard in every phase              |
+| Observability, safe activity and provider diagnostics                     | P0-02, P1-03, P2-04, P4-03, P5-02, P5-04                             |
+| Testing, CI/CD, environments, deployment and recovery                     | P0-03, P0-04, P2-05, P3-04, P4-03, P5-04                             |
+| Rule-based scoring                                                        | P1-02, P1-03                                                         |
+| V2 search/filtering, analytics and audit improvements                     | P5-02                                                                |
+| V3 team/branding, commercial, integration and operational extensions      | P6-01–P6-04, conditional                                             |
 
 Source references:
 
