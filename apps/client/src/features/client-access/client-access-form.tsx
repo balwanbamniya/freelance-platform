@@ -38,7 +38,12 @@ export function ClientAccessForm({
         Grant an existing client’s user access to one existing project and send a secure sign-in
         link.
       </p>
-      {mutation.isSuccess ? (
+      {mutation.data?.deliveryFailed ? (
+        <p role="alert">
+          Client access was provisioned, but the sign-in email could not be sent. Submit again to
+          resend it.
+        </p>
+      ) : mutation.isSuccess ? (
         <p role="status">Client access was provisioned and the sign-in link was sent.</p>
       ) : null}
       <form onSubmit={submit}>

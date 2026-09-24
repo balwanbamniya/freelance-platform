@@ -108,3 +108,24 @@ export class InternalError extends AppError {
     super(500, "INTERNAL_ERROR", "An unexpected error occurred.", false, { cause });
   }
 }
+
+/** D1 surfaces SQLite constraint failures as plain errors; only the message identifies them. */
+export function isUniqueConstraintError(error: unknown): boolean {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if (current.message.includes("UNIQUE constraint failed")) return true;
+  }
+  return false;
+}
+
+/** Awaits a D1 write and reports a uniqueness violation as a public 409. */
+export async function conflictOnDuplicate<T>(
+  operation: Promise<T>,
+  conflict: { code: string; message: string },
+): Promise<T> {
+  try {
+    return await operation;
+  } catch (error) {
+    if (isUniqueConstraintError(error)) throw new Conflict({ ...conflict, cause: error });
+    throw error;
+  }
+}

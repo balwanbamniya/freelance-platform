@@ -257,6 +257,72 @@ describe("P3-02 proposal capabilities", () => {
   });
 });
 
+describe("single live proposal per lead", () => {
+  const send = (proposalId: string, at: number) =>
+    sendProposal({
+      actorUserId: ids.owner,
+      database,
+      now: at,
+      proposalId,
+      workspaceId: ids.workspace,
+    });
+  const reissue = (at: number) =>
+    reissueProposal({
+      actorUserId: ids.owner,
+      database,
+      now: at,
+      proposalId: ids.proposal,
+      workspaceId: ids.workspace,
+    });
+
+  it("supersedes sibling revisions so one lead cannot convert into two projects", async () => {
+    await send(ids.proposal, now);
+    const second = await reissue(now + 1);
+    const third = await reissue(now + 2);
+    expect([second.revisionNumber, third.revisionNumber]).toEqual([2, 3]);
+    const secondSent = await send(second.id, now + 3);
+    const thirdSent = await send(third.id, now + 4);
+    expect(
+      (await database.prepare("SELECT id FROM proposals WHERE status='SENT'").all()).results,
+    ).toEqual([{ id: third.id }]);
+    await expect(
+      acceptPublicProposal({ database, now: now + 5, token: secondSent.token }),
+    ).rejects.toMatchObject({ status: 404 });
+    await acceptPublicProposal({ database, now: now + 6, token: thirdSent.token });
+    expect(
+      await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+  });
+
+  it("refuses conversion when the lead is no longer awaiting a proposal", async () => {
+    const { token } = await send(ids.proposal, now);
+    await database
+      .prepare("UPDATE inquiries SET status='CLIENT_CREATED' WHERE id=?")
+      .bind(ids.inquiry)
+      .run();
+    await expect(acceptPublicProposal({ database, now: now + 1, token })).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(
+      await database.prepare("SELECT count(*) count FROM projects").first<{ count: number }>(),
+    ).toEqual({ count: 0 });
+  });
+
+  it("returns the lead to discovery after revoking its only sent proposal", async () => {
+    await send(ids.proposal, now);
+    await revokeProposal({
+      actorUserId: ids.owner,
+      database,
+      now: now + 1,
+      proposalId: ids.proposal,
+      workspaceId: ids.workspace,
+    });
+    expect(
+      await database.prepare("SELECT status FROM inquiries WHERE id=?").bind(ids.inquiry).first(),
+    ).toEqual({ status: "DISCOVERY" });
+  });
+});
+
 describe("P3-03 atomic proposal conversion", () => {
   async function sentToken() {
     return (

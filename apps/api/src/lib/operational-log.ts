@@ -13,6 +13,7 @@ type RequestCompletedLog = {
 type RequestFailedLog = {
   durationMs: number;
   errorCode: string;
+  errorName?: string;
   event: "api.request.failed";
   method: string;
   requestId: string;
@@ -24,7 +25,7 @@ type EmailDeliveryFailedLog = {
   event: "email.delivery.failed";
   provider: "resend";
   requestId: string;
-  template: "owner-magic-link" | "proposal-ready";
+  template: "magic-link" | "proposal-ready";
 };
 
 function matchedRoute(context: Context<AppEnv>) {
@@ -73,7 +74,12 @@ export function logRequestCompleted(context: Context<AppEnv>) {
 /**
  * Error diagnostics intentionally use the already-safe error classification.
  */
-export function logRequestFailed(context: Context<AppEnv>, errorCode: string, status: number) {
+export function logRequestFailed(
+  context: Context<AppEnv>,
+  errorCode: string,
+  status: number,
+  errorName?: string,
+) {
   const currentRequestId = requestId(context);
 
   if (!currentRequestId) {
@@ -82,6 +88,7 @@ export function logRequestFailed(context: Context<AppEnv>, errorCode: string, st
 
   const event: RequestFailedLog = {
     errorCode,
+    ...(errorName ? { errorName } : {}),
     event: "api.request.failed",
     method: context.req.method,
     requestId: currentRequestId,
@@ -96,7 +103,7 @@ export function logRequestFailed(context: Context<AppEnv>, errorCode: string, st
 /** Provider errors and recipient/token material are deliberately excluded. */
 export function logEmailDeliveryFailed(
   context: Context<AppEnv>,
-  template: EmailDeliveryFailedLog["template"] = "owner-magic-link",
+  template: EmailDeliveryFailedLog["template"] = "magic-link",
 ) {
   const currentRequestId = requestId(context);
 

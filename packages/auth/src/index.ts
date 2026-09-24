@@ -1,11 +1,6 @@
-export const principalKinds = ["OWNER", "CLIENT"] as const;
-export type PrincipalKind = (typeof principalKinds)[number];
-
-export const internalWorkspaceRoles = ["OWNER", "FREELANCER"] as const;
-export type InternalWorkspaceRole = (typeof internalWorkspaceRoles)[number];
-
-export const workspaceActions = ["READ", "MANAGE"] as const;
-export type WorkspaceAction = (typeof workspaceActions)[number];
+export type PrincipalKind = "OWNER" | "CLIENT";
+export type InternalWorkspaceRole = "OWNER" | "FREELANCER";
+export type WorkspaceAction = "READ" | "MANAGE";
 
 export type WorkspaceAccess = {
   workspaceId: string;
@@ -24,12 +19,6 @@ export type Principal = {
   workspaceAccess: readonly WorkspaceAccess[];
   clientProjectAccess: readonly ClientProjectAccess[];
   kind: PrincipalKind;
-};
-
-export type AuthenticatedSession = {
-  expiresAt: number;
-  id: string;
-  principal: Principal;
 };
 
 export function canAccessWorkspace(

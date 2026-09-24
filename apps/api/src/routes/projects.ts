@@ -10,8 +10,10 @@ import {
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
+import { runAfterResponse } from "../lib/background";
 import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
+import { parseJson } from "../lib/request-validation";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireClientProject } from "../services/auth.service";
 import { createConfiguredEmailService } from "../services/email.service";
@@ -150,17 +152,22 @@ export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWrit
           },
           workspaceId: access.workspaceId,
         });
-        await emitWorkflowNotifications({
-          actorUserId: actor.userId,
-          audience: "OPPOSITE_PARTY",
-          database: databaseBinding(c.env),
-          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
-          eventId: uploaded.id,
-          projectId,
-          resourceUrl: new URL(`/admin/projects/${projectId}`, c.env.CLIENT_APP_ORIGIN).toString(),
-          template: "FILE_UPLOADED",
-          workspaceId: access.workspaceId,
-        });
+        await runAfterResponse(c, () =>
+          emitWorkflowNotifications({
+            actorUserId: actor.userId,
+            audience: "OPPOSITE_PARTY",
+            database: databaseBinding(c.env),
+            emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+            eventId: uploaded.id,
+            projectId,
+            resourceUrl: new URL(
+              `/admin/projects/${projectId}`,
+              c.env.CLIENT_APP_ORIGIN,
+            ).toString(),
+            template: "FILE_UPLOADED",
+            workspaceId: access.workspaceId,
+          }),
+        );
         return c.json(uploaded, 201);
       },
     )
@@ -197,8 +204,7 @@ export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWrit
         const access = await clientAccess(c, params.projectId);
         const action = c.req.param("action");
         if (action === "request-changes") {
-          const command = await c.req.json();
-          const validated = parse(changeRequestCommand)(command);
+          const validated = await parseJson(c.req.raw, changeRequestCommand);
           return c.json(
             await transitionMilestone({
               action,
@@ -251,17 +257,22 @@ export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWrit
           projectId,
           workspaceId: access.workspaceId,
         });
-        await emitWorkflowNotifications({
-          actorUserId: actor.userId,
-          audience: "OPPOSITE_PARTY",
-          database: databaseBinding(c.env),
-          emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
-          eventId: crypto.randomUUID(),
-          projectId,
-          resourceUrl: new URL(`/admin/projects/${projectId}`, c.env.CLIENT_APP_ORIGIN).toString(),
-          template: "COMMENT_CREATED",
-          workspaceId: access.workspaceId,
-        });
+        await runAfterResponse(c, () =>
+          emitWorkflowNotifications({
+            actorUserId: actor.userId,
+            audience: "OPPOSITE_PARTY",
+            database: databaseBinding(c.env),
+            emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+            eventId: crypto.randomUUID(),
+            projectId,
+            resourceUrl: new URL(
+              `/admin/projects/${projectId}`,
+              c.env.CLIENT_APP_ORIGIN,
+            ).toString(),
+            template: "COMMENT_CREATED",
+            workspaceId: access.workspaceId,
+          }),
+        );
         return c.json(result, 201);
       },
     )

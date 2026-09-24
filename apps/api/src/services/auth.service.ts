@@ -157,8 +157,6 @@ export async function issueMagicLink(input: IssueMagicLinkInput) {
   }
 }
 
-export const issueOwnerMagicLink = issueMagicLink;
-
 export type VerifyMagicLinkInput = {
   database: D1Database;
   generateToken: () => string;
@@ -249,8 +247,6 @@ export async function verifyMagicLink(input: VerifyMagicLinkInput) {
   return { expiresAt, rawSessionToken, session };
 }
 
-export const verifyOwnerMagicLink = verifyMagicLink;
-
 export async function loadSessionByHash(
   database: D1Database,
   sessionTokenHash: string,
@@ -294,7 +290,11 @@ export async function loadSessionByHash(
     return { authenticated: false };
   }
 
-  const workspaces = result.results.flatMap((row): OwnerWorkspaceDto[] => {
+  // The owner and client joins multiply rows; collapse them to one entry per id.
+  const unique = <T>(items: T[], key: (item: T) => string) => [
+    ...new Map(items.map((item) => [key(item), item])).values(),
+  ];
+  const ownerWorkspaces = result.results.flatMap((row): OwnerWorkspaceDto[] => {
     if (row.role !== "OWNER" || !row.workspace_id || !row.workspace_name || !row.workspace_slug) {
       return [];
     }
@@ -308,7 +308,7 @@ export async function loadSessionByHash(
       },
     ];
   });
-  const clientProjects = result.results.flatMap((row): ClientProjectAccessDto[] => {
+  const clientProjectRows = result.results.flatMap((row): ClientProjectAccessDto[] => {
     if (
       row.client_role !== "CLIENT" ||
       !row.client_id ||
@@ -327,6 +327,9 @@ export async function loadSessionByHash(
       },
     ];
   });
+
+  const workspaces = unique(ownerWorkspaces, (workspace) => workspace.id);
+  const clientProjects = unique(clientProjectRows, (access) => access.projectId);
 
   if (workspaces.length === 0 && clientProjects.length === 0) return { authenticated: false };
 

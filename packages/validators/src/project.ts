@@ -9,7 +9,6 @@ export const projectIdParam = z.object({ projectId: entityId }).strict();
 export const clientIdParam = z.object({ clientId: entityId }).strict();
 export const milestoneIdParam = z.object({ milestoneId: entityId }).strict();
 export const fileIdParam = z.object({ fileId: entityId }).strict();
-export const userIdParam = z.object({ userId: entityId }).strict();
 export const cursorQuery = z
   .object({
     cursor: z.string().min(1).max(512).optional(),
@@ -81,9 +80,6 @@ export const feedbackCommand = z
   .strict();
 export const changeRequestCommand = z
   .object({ content: requiredText({ maxLength: 4000 }) })
-  .strict();
-export const accessProvisionCommand = z
-  .object({ workspaceId: entityId, name: requiredText({ maxLength: 120 }), email: normalizedEmail })
   .strict();
 
 const safeFileName = z

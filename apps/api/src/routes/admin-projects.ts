@@ -20,6 +20,7 @@ import {
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
+import { runAfterResponse } from "../lib/background";
 import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
@@ -85,15 +86,17 @@ async function notifyProject(
     workspaceId: string;
   },
 ) {
-  await emitWorkflowNotifications({
-    ...input,
-    database: databaseBinding(context.env),
-    emailService: createConfiguredEmailService(context.env, databaseBinding(context.env)),
-    resourceUrl: new URL(
-      `/projects/${input.projectId}/${input.template === "FILE_UPLOADED" ? "files" : input.template === "COMMENT_CREATED" ? "feedback" : "milestones"}`,
-      context.env.CLIENT_APP_ORIGIN,
-    ).toString(),
-  });
+  await runAfterResponse(context, () =>
+    emitWorkflowNotifications({
+      ...input,
+      database: databaseBinding(context.env),
+      emailService: createConfiguredEmailService(context.env, databaseBinding(context.env)),
+      resourceUrl: new URL(
+        `/projects/${input.projectId}/${input.template === "FILE_UPLOADED" ? "files" : input.template === "COMMENT_CREATED" ? "feedback" : "milestones"}`,
+        context.env.CLIENT_APP_ORIGIN,
+      ).toString(),
+    }),
+  );
 }
 
 export function createAdminProjectRoutes(writeRateLimit: WriteRateLimit = enforceWriteRateLimit) {
@@ -395,11 +398,15 @@ export function createAdminProjectRoutes(writeRateLimit: WriteRateLimit = enforc
           milestoneId: params.milestoneId,
           workspaceId: command.workspaceId,
         });
+        const readyAt = result.find(
+          (milestone) => milestone.id === params.milestoneId,
+        )?.readyForReviewAt;
         if (action === "ready")
           await notifyProject(c, {
             actorUserId: actor.userId,
             audience: "CLIENTS",
-            eventId: `${params.milestoneId}:ready`,
+            // Each review round is a distinct notification, not a retry of the first one.
+            eventId: `${params.milestoneId}:ready:${readyAt ?? Date.now()}`,
             projectId: params.projectId,
             template: "MILESTONE_READY",
             workspaceId: command.workspaceId,
