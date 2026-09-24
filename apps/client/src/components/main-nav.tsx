@@ -66,6 +66,7 @@ export function MainNav() {
       >
         {signOut.isPending ? "Signing out…" : "Sign out"}
       </Button>
+      {signOut.isError ? <p role="alert">{signOut.error.message}</p> : null}
     </nav>
   );
 }

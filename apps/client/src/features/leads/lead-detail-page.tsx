@@ -2,7 +2,7 @@ import { Badge, Button } from "@clientflow/ui";
 import type { LeadStatus } from "@clientflow/validators";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { useWorkspaceId } from "../auth/auth-query";
 import { ownerKeys } from "../operations/owner-api";
 import { changeLeadStatus, leadActivity } from "./lead-api";
 import { leadKeys, useLead } from "./lead-query";
@@ -19,9 +19,8 @@ const labels: Record<LeadStatus, string> = {
 };
 function Content() {
   const { leadId = "" } = useParams();
-  const session = useSession();
   const queryClient = useQueryClient();
-  const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
+  const workspaceId = useWorkspaceId();
   const lead = useLead(workspaceId, leadId);
   const activity = useInfiniteQuery({
     queryKey: [...leadKeys.detail(workspaceId, leadId), "activity"],

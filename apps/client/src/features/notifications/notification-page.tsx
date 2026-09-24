@@ -1,7 +1,7 @@
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@clientflow/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { useWorkspaceId } from "../auth/auth-query";
 import { OwnerGuard } from "../leads/owner-guard";
 import { listNotifications, retryNotification } from "./notification-api";
 
@@ -12,9 +12,8 @@ function time(value: unknown) {
 }
 
 export function NotificationPage() {
-  const session = useSession();
   const queryClient = useQueryClient();
-  const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
+  const workspaceId = useWorkspaceId();
   const deliveries = useQuery({
     queryKey: notificationKey(workspaceId),
     queryFn: () => listNotifications(workspaceId),

@@ -68,4 +68,26 @@ describe("Turnstile widget", () => {
     expect(await screen.findByText(/Verification is unavailable/)).toBeInTheDocument();
     expect(onToken).toHaveBeenCalledWith(undefined);
   });
+
+  it("retries loading the script after a failed attempt", async () => {
+    vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "1x00000000000000000000AA");
+    const onToken = vi.fn();
+    const first = render(<TurnstileWidget onToken={onToken} resetSignal={0} />);
+    const failed = document.getElementById("clientflow-turnstile-script");
+    act(() => {
+      failed?.dispatchEvent(new Event("error"));
+    });
+    expect(await screen.findByText(/Verification is unavailable/)).toBeInTheDocument();
+    first.unmount();
+
+    render(<TurnstileWidget onToken={onToken} resetSignal={0} />);
+    const retried = document.getElementById("clientflow-turnstile-script");
+    expect(retried).not.toBeNull();
+    expect(retried).not.toBe(failed);
+    window.turnstile = { remove: vi.fn(), render: vi.fn(() => "widget-id"), reset: vi.fn() };
+    act(() => {
+      retried?.dispatchEvent(new Event("load"));
+    });
+    await waitFor(() => expect(window.turnstile?.render).toHaveBeenCalledTimes(1));
+  });
 });

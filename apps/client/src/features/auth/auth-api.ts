@@ -1,15 +1,5 @@
 import { apiClient } from "../../lib/api-client";
-
-type ApiErrorBody = { error?: { message?: string } };
-
-async function responseError(response: { json(): Promise<unknown> }, fallback: string) {
-  try {
-    const body = (await response.json()) as ApiErrorBody;
-    return new Error(body.error?.message ?? fallback);
-  } catch {
-    return new Error(fallback);
-  }
-}
+import { responseError } from "../../lib/api-response";
 
 export async function requestMagicLink(email: string) {
   const response = await apiClient.api.auth["magic-link"].$post({ json: { email } });
@@ -48,5 +38,3 @@ export async function logout() {
     throw await responseError(response, "Unable to sign out.");
   }
 }
-
-export type SessionState = Awaited<ReturnType<typeof getSession>>;

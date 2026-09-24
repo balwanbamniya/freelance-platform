@@ -19,7 +19,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { dateInput, dateValue, ErrorMessage } from "../../lib/form";
+import { useWorkspaceId } from "../auth/auth-query";
 import { listLeads } from "../leads/lead-api";
 import { OwnerGuard } from "../leads/owner-guard";
 import {
@@ -40,19 +41,6 @@ import {
 } from "./proposal-api";
 
 type DraftMilestone = { description: string; dueDate: string; position: number; title: string };
-
-function workspaceId() {
-  const session = useSession();
-  return session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
-}
-
-function dateValue(value: string) {
-  return value ? new Date(`${value}T00:00:00Z`).getTime() : undefined;
-}
-
-function dateInput(value: number | null | undefined) {
-  return value ? new Date(value).toISOString().slice(0, 10) : "";
-}
 
 function requiredDate(value: string) {
   const parsed = dateValue(value);
@@ -87,10 +75,6 @@ function terms(form: HTMLFormElement, milestones: DraftMilestone[]) {
       dueDate: dateValue(milestone.dueDate),
     })),
   };
-}
-
-function ErrorMessage({ error }: { error: Error | null }) {
-  return error ? <p role="alert">{error.message}</p> : null;
 }
 
 function MilestoneEditor({
@@ -268,7 +252,7 @@ function ProposalFields({
 }
 
 function Proposals() {
-  const currentWorkspaceId = workspaceId();
+  const currentWorkspaceId = useWorkspaceId();
   const controls = useCollectionControls();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -282,7 +266,16 @@ function Proposals() {
   });
   const leads = useQuery({
     queryKey: ["workspaces", currentWorkspaceId, "leads", "proposal-eligible"],
-    queryFn: () => listLeads(currentWorkspaceId),
+    // Only qualified and discovery leads can receive a proposal; fetch each status directly
+    // rather than filtering one page of every lead.
+    queryFn: async () => {
+      const pages = await Promise.all(
+        (["QUALIFIED", "DISCOVERY"] as const).map((status) =>
+          listLeads(currentWorkspaceId, undefined, { status }, 100),
+        ),
+      );
+      return { items: pages.flatMap((page) => page.items) };
+    },
     enabled: Boolean(currentWorkspaceId),
   });
   const create = useMutation({
@@ -295,7 +288,7 @@ function Proposals() {
       } satisfies ProposalCreateCommand);
     },
     onSuccess: async (proposal) => {
-      await queryClient.invalidateQueries({ queryKey: proposalKeys.list(currentWorkspaceId) });
+      await queryClient.invalidateQueries({ queryKey: proposalKeys.lists(currentWorkspaceId) });
       navigate(`/admin/proposals/${proposal.id}`);
     },
   });
@@ -380,7 +373,7 @@ function Proposals() {
 
 function ProposalDetail() {
   const { proposalId = "" } = useParams();
-  const currentWorkspaceId = workspaceId();
+  const currentWorkspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const proposal = useQuery({
     queryKey: proposalKeys.detail(currentWorkspaceId, proposalId),
@@ -391,6 +384,7 @@ function ProposalDetail() {
   if (proposal.isError) return <p role="alert">{proposal.error.message}</p>;
   return (
     <ProposalDetailEditor
+      key={proposal.data.id}
       item={proposal.data}
       workspaceId={currentWorkspaceId}
       queryClient={queryClient}
@@ -426,23 +420,30 @@ function ProposalDetailEditor({
         queryClient.invalidateQueries({
           queryKey: proposalKeys.detail(currentWorkspaceId, item.id),
         }),
-        queryClient.invalidateQueries({ queryKey: proposalKeys.list(currentWorkspaceId) }),
+        queryClient.invalidateQueries({ queryKey: proposalKeys.lists(currentWorkspaceId) }),
       ]),
   });
   const editable = item.status === "DRAFT";
-  const action = useMutation<unknown, Error, "send" | "resend" | "revoke" | "reissue">({
-    mutationFn: (name: "send" | "resend" | "revoke" | "reissue") => {
+  const navigate = useNavigate();
+  const action = useMutation<
+    { deliveryFailed?: boolean; revisionId?: string },
+    Error,
+    "send" | "resend" | "revoke" | "reissue"
+  >({
+    mutationFn: async (name) => {
       if (name === "send") return sendProposal(item.id, currentWorkspaceId);
       if (name === "resend") return resendProposal(item.id, currentWorkspaceId);
-      if (name === "revoke") return revokeProposal(item.id, currentWorkspaceId);
-      return reissueProposal(item.id, currentWorkspaceId);
+      if (name === "revoke") return revokeProposal(item.id, currentWorkspaceId).then(() => ({}));
+      const revision = await reissueProposal(item.id, currentWorkspaceId);
+      return { revisionId: revision.id };
     },
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (result.revisionId) navigate(`/admin/proposals/${result.revisionId}`);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: proposalKeys.detail(currentWorkspaceId, item.id),
         }),
-        queryClient.invalidateQueries({ queryKey: proposalKeys.list(currentWorkspaceId) }),
+        queryClient.invalidateQueries({ queryKey: proposalKeys.lists(currentWorkspaceId) }),
       ]);
     },
   });
@@ -462,7 +463,13 @@ function ProposalDetailEditor({
           update.mutate(event.currentTarget);
         }}
       >
-        <ProposalFields defaultValue={item} milestones={milestones} setMilestones={setMilestones} />
+        <fieldset className="contents" disabled={!editable}>
+          <ProposalFields
+            defaultValue={item}
+            milestones={milestones}
+            setMilestones={setMilestones}
+          />
+        </fieldset>
         {editable ? (
           <Button disabled={update.isPending} type="submit">
             {update.isPending ? "Saving…" : "Save draft"}
@@ -501,6 +508,12 @@ function ProposalDetailEditor({
           <Button disabled={action.isPending} onClick={() => action.mutate("reissue")}>
             Create revision
           </Button>
+        ) : null}
+        {action.data?.deliveryFailed ? (
+          <p role="alert">
+            The proposal was saved, but the email could not be delivered. Use “Resend proposal” to
+            try again.
+          </p>
         ) : null}
         <ErrorMessage error={action.error} />
       </section>

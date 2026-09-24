@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { useSession, useWorkspaceId } from "../auth/auth-query";
 import { ClientAccessForm } from "../client-access/client-access-form";
 import { ownerKeys, ownerSummary } from "../operations/owner-api";
 import { OwnerGuard } from "./owner-guard";
 
 export function AdminPage() {
   const session = useSession();
-  const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
+  const workspaceId = useWorkspaceId();
   const summary = useQuery({
     queryKey: ownerKeys.summary(workspaceId),
     queryFn: () => ownerSummary(workspaceId),
@@ -59,9 +59,7 @@ export function AdminPage() {
         <Link className="primary-link" to="/admin/notifications">
           Review notification deliveries
         </Link>
-        {session.data?.authenticated ? (
-          <ClientAccessForm workspaceId={session.data.workspaces[0]?.id ?? ""} />
-        ) : null}
+        {session.data?.authenticated ? <ClientAccessForm workspaceId={workspaceId} /> : null}
       </section>
     </OwnerGuard>
   );

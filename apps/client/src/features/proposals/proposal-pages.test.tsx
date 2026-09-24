@@ -55,12 +55,22 @@ function renderPage() {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(authApi.getSession).mockResolvedValue(session);
-  vi.mocked(leadApi.listLeads).mockResolvedValue({
-    items: [
-      { id: "22222222-2222-4222-8222-222222222222", contactName: "Ada", status: "QUALIFIED" },
-    ],
-    nextCursor: null,
-  } as never);
+  vi.mocked(leadApi.listLeads).mockImplementation(
+    async (_workspaceId, _cursor, filters) =>
+      ({
+        items:
+          filters?.status === "QUALIFIED"
+            ? [
+                {
+                  id: "22222222-2222-4222-8222-222222222222",
+                  contactName: "Ada",
+                  status: "QUALIFIED",
+                },
+              ]
+            : [],
+        nextCursor: null,
+      }) as never,
+  );
   vi.mocked(proposalApi.listProposals).mockResolvedValue({ items: [], nextCursor: null } as never);
   vi.mocked(proposalApi.createProposal).mockResolvedValue({ id: "proposal-id" } as never);
 });

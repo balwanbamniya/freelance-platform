@@ -9,6 +9,7 @@ import type { OwnerFilters } from "../owner-discovery/collection-controls";
 
 export const proposalKeys = {
   all: (workspaceId: string) => ["owner", workspaceId, "proposals"] as const,
+  lists: (workspaceId: string) => [...proposalKeys.all(workspaceId), "list"] as const,
   list: (workspaceId: string, filters: OwnerFilters = {}, cursor?: string) =>
     [...proposalKeys.all(workspaceId), "list", filters, cursor ?? "first"] as const,
   detail: (workspaceId: string, proposalId: string) =>
