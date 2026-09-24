@@ -756,13 +756,13 @@ The security boundary is cleaner when the authenticated cookie is scoped only as
 For every business mutation, the API also verifies an exact `Origin` before route handling. Public
 inquiry/proposal writes use `START_APP_ORIGIN`; cookie-authenticated writes, including streamed
 uploads, use `CLIENT_APP_ORIGIN`. Authenticated file and comment writes consume separate per-user and
-edge-IP rate-limit bindings; no frontend or read-only demo deployment receives write bindings. These
+edge-IP rate-limit bindings; no frontend receives write bindings. These
 location-local counters are abuse controls, not globally exact quotas. Start and client feature
 routes are lazy-loaded so the cold prospect entry and login do not load proposal/owner feature chunks.
 
 The committed local `APP_ORIGINS` value is
-`http://127.0.0.1:5173,http://127.0.0.1:5174`. Before staging or production deployment,
-replace it with that environment's two exact frontend origins. Vite's API dev-server CORS is
+`http://127.0.0.1:5173,http://127.0.0.1:5174`. Production config uses the two exact custom-domain
+frontend origins. Vite's API dev-server CORS is
 disabled so the Worker policy is the single authority.
 
 ## 19. Configuration and Secrets
@@ -799,8 +799,8 @@ bindings/secrets over committed environment files.
 P1-01 uses `CLIENT_APP_ORIGIN` to restrict every authentication route separately from the wider
 `APP_ORIGINS` CORS allowlist, keeping `apps/start` out of authenticated session use. `EMAIL_FROM`, `AUTH_COOKIE_SECURE` and
 `AUTH_COOKIE_SAME_SITE` are public runtime policy. The session cookie omits `Domain`, is HttpOnly,
-uses `Path=/`, and is Secure outside local HTTP. Staging uses `SameSite=None` because distinct
-`workers.dev` hosts are cross-site; the production custom subdomains use `SameSite=Lax`.
+uses `Path=/`, and is Secure outside local HTTP. The production custom subdomains use
+`SameSite=Lax`.
 
 `AppEnv` connects Hono's `Bindings` type to the Wrangler-generated `Cloudflare.Env`. Regenerate `worker-configuration.d.ts` after binding changes; do not maintain a parallel handwritten binding interface.
 
@@ -975,8 +975,7 @@ The concrete foundation keeps Node unit tests and React Testing Library suites i
 packages. Worker integration tests use the Cloudflare Vitest plugin with migrations applied to an
 isolated D1 instance. The API also owns a disposable Wrangler smoke that applies migrations and the
 idempotent synthetic seed twice beneath a fresh operating-system temporary directory. Playwright is
-owned by `tests/e2e`; local mode starts all three applications, while staging mode targets the fixed
-non-production Workers without receiving deployment credentials.
+owned by `tests/e2e`; it starts all three local applications against synthetic local D1.
 
 Security regression tests are mandatory for access isolation:
 
@@ -998,11 +997,11 @@ pnpm test
 pnpm build
 ```
 
-E2E can run on selected branches/preview deployments depending on cost and setup.
+E2E runs locally in the pull-request pipeline against synthetic fixtures.
 
 The concrete GitHub baseline runs the five root commands on pull requests targeting `main` and
-installs only Chromium for the Playwright portion. A separate read-only staging smoke runs manually
-or after pushes to `main`; it verifies already-deployed staging Workers and never deploys resources.
+installs only Chromium for the Playwright portion. Production smoke checks are run by the operator
+after deployment on the three custom domains.
 Generated Worker bindings are an API transit prerequisite, so a fresh checkout does not depend on
 an ignored local declaration. A workflow is not considered verified until GitHub Actions itself has
 completed it successfully.
@@ -1032,24 +1031,16 @@ local
   -> local/dev D1
   -> local/dev R2 equivalent/binding
 
-preview/staging
-  -> staging D1
-  -> staging R2
-  -> staging email behavior
-
 production
   -> production D1
   -> production R2
   -> production email
 ```
 
-The concrete foundation uses an isolated local Wrangler D1 database and `clientflow-staging` for
-staging. Staging Worker names use `clientflow-*-staging.balwanbstudio.workers.dev`; the reserved
-production origins are `start.balwanbamniya.xyz`, `client.balwanbamniya.xyz` and
-`api.balwanbamniya.xyz`. No production D1, production route or future R2/email/Turnstile resource is
-created by P0-03.
-
-The public demo should preferably use separate synthetic data or a strongly isolated demo workspace with reset behavior. It must never be a view into real production clients.
+The local API uses isolated Wrangler D1/R2 state and synthetic fixtures. Production uses
+`clientflow-production` D1, private `clientflow-files-production` R2, and the custom origins
+`start.balwanbamniya.xyz`, `client.balwanbamniya.xyz`, and `api.balwanbamniya.xyz`.
+The production Workers disable `workers.dev` and preview URLs.
 
 ## 28. Architecture Evolution Path
 
@@ -1105,7 +1096,6 @@ Do not add queues or service decomposition solely for appearance.
 | Frontend state | TanStack Query | Server-state caching/mutation coordination |
 | Code organization | feature-oriented | Keeps product capabilities cohesive as the system grows |
 | Security | API-enforced resource authorization | Prevents IDOR/cross-client data access |
-| Demo | synthetic isolated workspace | Portfolio interactivity without production-data exposure |
 
 ## 30. Architectural Invariants
 
@@ -1119,5 +1109,5 @@ These must remain true unless a documented architecture decision changes them:
 6. Proposal acceptance is a controlled, idempotent conversion workflow.
 7. D1 owns relational state; R2 owns file bytes.
 8. Shared packages contain true cross-app primitives/contracts, not arbitrary feature dumping.
-9. Public/demo code and data never expose real client information.
+9. Public portfolio evidence and local fixtures never expose real client information.
 10. The architecture must remain credible for real freelance use, not merely impressive in screenshots.

@@ -34,17 +34,13 @@ regenerate or rewrite already-applied files to repair the journal retrospectivel
 ## Application
 
 The `DB` binding lives only in `apps/api/wrangler.jsonc`, with `migrations_dir` set to
-`../../migrations`. The named `local` environment uses an isolated local D1 database. The named
-`staging` environment is the only configured remote D1 database. Use these root-runnable commands:
+`../../migrations`. The named `local` environment uses an isolated local D1 database. The default
+environment binds production D1. Use these root-runnable commands:
 
 ```sh
 # Local development database
 pnpm --filter @clientflow/api run db:migrations:list:local
 pnpm --filter @clientflow/api run db:migrate:local
-
-# Staging database
-pnpm --filter @clientflow/api run db:migrations:list:staging
-pnpm --filter @clientflow/api run db:migrate:staging
 
 # Production database; the default Worker environment is production
 pnpm --filter @clientflow/api run db:migrations:list:production
@@ -52,18 +48,17 @@ pnpm --filter @clientflow/api run db:migrate:production
 ```
 
 Wrangler applies pending files in numeric order and records successful applications in its D1
-migration table. Apply to an empty local database first, then staging, then production. Do not apply
+migration table. Apply to a disposable empty local database first, then production. Do not apply
 production migrations until the release gate in `CLOUDFLARE.md` is complete.
 
 ## Synthetic seed
 
 `packages/db/seeds/baseline.sql` contains only fixed UUIDs, `.test` email addresses and deterministic
 timestamps. It upserts the same owner, freelancer, workspace and memberships on every run without
-deleting unrelated records. It is safe to apply repeatedly to local and staging:
+deleting unrelated records. It is safe to apply repeatedly to local development only:
 
 ```sh
 pnpm --filter @clientflow/api run db:seed:local
-pnpm --filter @clientflow/api run db:seed:staging
 ```
 
 There is intentionally no production seed command. Never put customer data, exports, proposal

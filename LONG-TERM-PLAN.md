@@ -13,7 +13,7 @@ The numbered phases come from [SYSTEM-DESIGN.md §21](SYSTEM-DESIGN.md#21-delive
 - CHECKLIST.md is the sole authoritative task-status record. LONG-TERM-PLAN.md explains scope, sequencing and acceptance; it does not duplicate completion percentages or status tables.
 - Both files use identical phase names and stable workstream IDs, with reciprocal links. Keep IDs stable when reordering; do not reuse retired IDs for unrelated work.
 - Update both files in the same change whenever scope, dependencies, phase placement or acceptance criteria change. Update the coverage map in both if requirement ownership changes.
-- Check a task only after its result is verified. Add evidence under its checklist workstream (commit/PR, test command and result, staging check or document link). Partial work stays unchecked; annotate blockers and the next action there.
+- Check a task only after its result is verified. Add evidence under its checklist workstream (commit/PR, test command and result, production check or document link). Partial work stays unchecked; annotate blockers and the next action there.
 - Check a phase gate only when every required task and workstream acceptance criterion in that phase meets the common completion standard. Conditional Phase 6 work remains explicitly deferred until selected; an unchecked deferred task is not a core-release blocker.
 - Before closing a phase, compare headings/IDs, links, dependencies and acceptance wording across both files. If implementation changes an architectural decision, deliberately update the source documents and both planning files together.
 
@@ -27,14 +27,14 @@ Every implemented feature must meet all applicable criteria before its tasks are
 - UI supports loading, empty, success and error states, keyboard access and responsive layouts. Mutations refresh related TanStack Query state and identity changes clear private cached data.
 - Relevant unit, Worker/D1 integration, React and Playwright tests pass, including negative isolation and failure cases. CI runs frozen-lockfile install, lint, typecheck, tests and build.
 - Queries and input sizes are bounded, indexes are deliberate, file bytes stay in R2, and Worker requests avoid heavy/long-running work.
-- Logs, fixtures, demos, screenshots and public source contain no secrets or real client data; environments and data-store credentials are isolated.
-- Migrations, contracts, source architecture documents and operator instructions reflect the implementation; release checks use staging before real customer traffic.
+- Logs, fixtures, screenshots and public source contain no secrets or real client data; environments and data-store credentials are isolated.
+- Migrations, contracts, source architecture documents and operator instructions reflect the implementation; release checks use local CI, production dry runs and controlled production smoke before real customer traffic.
 
 <a id="phase-0"></a>
 
 ## Phase 0 — foundation
 
-**Outcome:** Establish a runnable, testable three-application monorepo with safe local and staging foundations.
+**Outcome:** Establish a runnable, testable three-application monorepo with safe local and production foundations.
 
 **Entry dependencies:** None; the repository currently contains design documents only.
 
@@ -96,12 +96,12 @@ Every implemented feature must meet all applicable criteria before its tasks are
 **Delivery scope:**
 
 - Create baseline workspace/user membership schema, generated IDs, timestamps, foreign keys and appropriate indexes; document the tenant ownership chain and migration naming/application process.
-- Configure local Workers and D1, synthetic seed fixtures and separate local/staging/production resource conventions; document R2, Turnstile and email bindings for later activation.
+- Configure local Workers and D1, synthetic seed fixtures and separate local/production resource conventions; document R2, Turnstile and email bindings for later activation.
 - Add secret exclusions and safe configuration instructions without committing .env files, credentials, tokens or real customer records; distinguish VITE_* public values from API-only secrets.
 - Validate D1-compatible atomic-write techniques in the Workers test environment before relying on transaction APIs; document the approach for conditional writes, uniqueness, concurrent requests and rollback.
-- Document staging deployment, migration ordering, production backup/recovery prerequisites and frontend SPA route handling across start, client and api subdomains.
+- Document production deployment, migration ordering, production backup/recovery prerequisites and frontend SPA route handling across start, client and api subdomains.
 
-**Exit criteria:** Migrations apply from empty local and staging databases; synthetic seeds are reproducible and an injected relational failure proves the chosen atomic-write mechanism rolls back.
+**Exit criteria:** Migrations apply from an empty local database and the production database; synthetic seeds are reproducible and an injected relational failure proves the chosen atomic-write mechanism rolls back.
 
 <a id="p0-04"></a>
 
@@ -118,14 +118,14 @@ Every implemented feature must meet all applicable criteria before its tasks are
 **Delivery scope:**
 
 - Configure unit, Worker integration, React and E2E harnesses with synthetic fixtures and isolated test resources.
-- Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
+- Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; run synthetic local E2E in CI.
 - Add smoke coverage for API errors, database migration/application and frontend rendering; document local setup and CI troubleshooting in the implementation README.
 
 **Exit criteria:** CI passes from a fresh checkout and intentionally failing representative tests fail their respective jobs.
 
 ### Phase 0 completion gate
 
-All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
+All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. Local E2E proves frontend-to-API connectivity without production data.
 
 <a id="phase-1"></a>
 
@@ -223,7 +223,7 @@ All foundation workstreams pass; a fresh checkout installs, migrates a local dat
 
 ### Phase 1 completion gate
 
-A prospect can submit a validated inquiry, and only the authenticated owner can review and qualify it in staging. Abuse, token replay and cross-workspace tests pass; no owner-auth bypass is deployed.
+A prospect can submit a validated inquiry, and only the authenticated owner can review and qualify it through the local flagship journey. Abuse, token replay and cross-workspace tests pass; no owner-auth bypass is deployed.
 
 <a id="phase-2"></a>
 
@@ -329,20 +329,20 @@ A prospect can submit a validated inquiry, and only the authenticated owner can 
 
 **Dependencies:** P0-04, P2-01, P2-02, P2-03, P2-04.
 
-**Approach:** Deploy the three applications to their designated Cloudflare domains with isolated staging/production data and provider settings. Keep proposal and file features unavailable until their phases are complete.
+**Approach:** Deploy the three applications to their designated Cloudflare domains with isolated local/production data and provider settings. Keep proposal and file features unavailable until their phases are complete.
 
 **Delivery scope:**
 
 - Configure production D1, domain routing/TLS, Worker bindings, Turnstile and email secrets; verify SPA deep links, cookie/CORS/CSRF behavior and email callbacks on deployed origins.
-- Apply reviewed migrations using a documented backup/recovery and deployment order; exercise restore/recovery in staging and document forward-fix versus compatible application rollback.
-- Run CI and staging E2E/security checks; verify structured redacted logs, error diagnosis, owner bootstrap and session revocation procedures.
+- Apply reviewed migrations using a documented backup/recovery and deployment order; rehearse restore/recovery using disposable local or temporary D1 and document forward-fix versus compatible application rollback.
+- Run CI and local E2E/security checks; verify structured redacted logs, error diagnosis, owner bootstrap and session revocation procedures.
 - Document deployment/smoke checks, operator onboarding and known phase limits; test one synthetic engagement in the production topology before onboarding real customers.
 
 **Exit criteria:** The release checklist has evidence for deployed auth, inquiry and client review, isolated resources, working email, recoverable migrations and safe operational logs.
 
 ### Phase 2 completion gate
 
-The owner provisions a client/project, the client signs in and completes a revision/approval journey, and project completion is recorded. Isolation, CI, staging E2E and the production readiness workstream all pass before real client use.
+The owner provisions a client/project, the client signs in and completes a revision/approval journey, and project completion is recorded. Isolation, CI, local E2E and the production readiness workstream all pass before real client use.
 
 <a id="phase-3"></a>
 
@@ -434,9 +434,9 @@ The owner provisions a client/project, the client signs in and completes a revis
 
 - Cover inquiry, owner qualification, proposal creation/sending, public review, acceptance, client authentication, milestone revision/resubmission/approval and expected activity in one E2E journey.
 - Add negative E2E/integration assertions for project isolation after conversion and email failure after successful acceptance followed by retry.
-- Run CI, concurrency/rollback tests and staging smoke checks; document new migrations/contracts and release proposal functionality with safe production token/log configuration.
+- Run CI, concurrency/rollback tests and production smoke checks; document new migrations/contracts and release proposal functionality with safe production token/log configuration.
 
-**Exit criteria:** The flagship E2E journey and negative cases pass in staging; proposal release evidence includes atomicity, membership isolation and post-commit email failure handling.
+**Exit criteria:** The flagship E2E journey and negative cases pass locally; proposal release evidence includes atomicity, membership isolation and post-commit email failure handling.
 
 ### Phase 3 completion gate
 
@@ -509,14 +509,14 @@ The full flagship journey passes from inquiry through proposal acceptance, login
 
 - Add inquiry/owner, proposal-ready/accepted, milestone-ready-for-review, file, comment and project-completed notifications as appropriate, with authorization-derived recipients and minimal private content.
 - Add owner-visible failed-delivery diagnosis and resend actions; apply deduplication/retry rules so retries do not rerun acceptance, milestone or upload transitions.
-- Test provider timeouts/failures after commit, duplicate retry requests, correct recipient isolation and template links across staging/production.
-- Validate R2/email production bindings, file limits and log redaction in staging; update operational documentation and run CI plus the file-extended E2E suite before release.
+- Test provider timeouts/failures after commit, duplicate retry requests, correct recipient isolation and template links across local/production.
+- Validate R2/email production bindings, file limits and log redaction locally and on production custom domains; update operational documentation and run CI plus the file-extended E2E suite before release.
 
 **Exit criteria:** Notifications reach intended recipients; failed sends can be retried safely and provider outages leave authoritative workflow records intact.
 
 ### Phase 4 completion gate
 
-Authorized uploads/downloads and delivery work in staging and production topology; failed uploads never appear as available files, unauthorized access is denied, and notification retries do not repeat business actions.
+Authorized uploads/downloads and delivery work in local and production topology; failed uploads never appear as available files, unauthorized access is denied, and notification retries do not repeat business actions.
 
 <a id="phase-5"></a>
 
@@ -530,26 +530,12 @@ Authorized uploads/downloads and delivery work in staging and production topolog
 
 <a id="p5-01"></a>
 
-### P5-01 — Synthetic demo and public evidence
+### P5-01 — Retired public tour
 
-[Tasks and completion evidence](CHECKLIST.md#p5-01)
-
-**Outcome:** Demonstrate the real workflow without exposing real customers.
-
-**Dependencies:** P3-04, P4-02.
-
-**Approach:** Default to a separate demo environment with synthetic seeded data and read-only visitor access. Any future interactive mutations require a documented reset/sandbox design before enablement.
-
-**Delivery scope:**
-
-- Create representative synthetic owner/client/project/proposal/milestone/file/activity fixtures in isolated demo resources; disable real outbound email and production access.
-- Provide a visitor entry and guided workflow explanation inside the existing product boundary; do not create a marketing app or copy the existing marketing site.
-- Capture synthetic screenshots and document architecture, security boundaries, conversion behavior, tests and demo limitations for portfolio reviewers.
-- Test demo role restrictions, token handling and attempts to reach production resources; verify public source/artifacts contain no real client data or secrets.
-
-**Exit criteria:** Visitors can understand the product through safe demo data and accurate evidence while all demo access remains separate from production.
-
-<a id="p5-02"></a>
+The separate public tour and its deployment were retired on 2026-09-24. Portfolio evidence now
+uses synthetic local fixtures, screenshots and documented architecture without a separate visitor
+environment. The completed 2026-09-23 deployment evidence remains recorded in the checklist as
+history; this workstream is not an active release requirement.
 
 ### P5-02 — Discovery, analytics and audit refinements
 
@@ -578,7 +564,7 @@ Authorized uploads/downloads and delivery work in staging and production topolog
 
 **Outcome:** Polish real workflows and validate their behavior under realistic use.
 
-**Dependencies:** P4-03, P5-01, P5-02.
+**Dependencies:** P4-03, P5-02.
 
 **Approach:** Review prospect, client and owner experiences separately. Improve the existing security and performance baseline using measured findings.
 
@@ -599,22 +585,24 @@ Authorized uploads/downloads and delivery work in staging and production topolog
 
 **Outcome:** Make production delivery reproducible and maintainable by one operator.
 
-**Dependencies:** P5-01, P5-02, P5-03.
+**Dependencies:** P5-02, P5-03.
 
-**Approach:** Define core completion as Phases 0–5, not the entire speculative SaaS backlog. Preserve staged migrations and recovery procedures as the schema grows.
+**Approach:** Define core completion as Phases 0–5, not the entire speculative SaaS backlog. Preserve committed migrations and recovery procedures as the schema grows.
 
 **Delivery scope:**
 
-- Run full CI, the flagship file-enabled E2E journey and negative/concurrency suites against isolated staging; verify all required feature completion evidence is recorded.
-- Rehearse deployment and D1 recovery with current migrations, review R2 orphan/recovery handling and notification retry procedures, and verify separation of production/demo credentials and resources.
-- Finalize setup, deployment, rollback/forward-fix, backup/recovery, auth provisioning/revocation, error investigation and demo maintenance documentation; document operator checks for failures and usage.
-- Validate production domains, bindings, email, Turnstile, cookie/CORS behavior and synthetic smoke flows; reconcile implemented contracts with source documents and close the core release gate.
+- Run full CI, the flagship file-enabled E2E journey and negative/concurrency suites against isolated local state; verify all required feature completion evidence is recorded.
+- Rehearse deployment and D1 recovery with current migrations, review R2 orphan/recovery handling and notification retry procedures, and verify local/production resource separation.
+- Finalize setup, deployment, rollback/forward-fix, backup/recovery, auth provisioning/revocation, error investigation documentation; document operator checks for failures and usage.
+- Validate production domains, bindings, email, Turnstile, cookie/CORS behavior and controlled smoke flows; reconcile implemented contracts with source documents and close the core release gate.
 
 **Exit criteria:** One operator can deploy, diagnose and recover the product from documented procedures; all core acceptance gates have evidence and public artifacts are production-data-safe.
 
 ### Phase 5 completion gate
 
-All core workstream tasks and common completion criteria pass with linked evidence. The production workflow and isolated demo work, documentation is accurate, and no real customer data or credentials appear in public artifacts.
+All core workstream tasks and common completion criteria pass with linked evidence. The production
+workflow and local synthetic evidence are accurate, and no real customer data or credentials appear
+in public artifacts.
 
 <a id="phase-6"></a>
 
@@ -728,8 +716,8 @@ No blanket Phase 6 completion requirement applies to the core product. Each sele
 | FR-9 Files | P4-01, P4-02 |
 | FR-10 Activity | P1-03, P1-04, P2-02–P2-04, P3-02, P3-03, P4-01, P5-02 |
 | FR-11 Owner operating console | P1-01, P1-04, P2-02, P2-03, P3-01, P5-02 |
-| FR-12 Public demo | P5-01 |
-| Security, threat model, privacy and isolation | P0-02, P0-03, P1-01, P1-03, P2-01, P3-02, P3-03, P4-01, P5-01, P5-03 |
+| FR-12 Portfolio evidence | P5-04 |
+| Security, threat model, privacy and isolation | P0-02, P0-03, P1-01, P1-03, P2-01, P3-02, P3-03, P4-01, P5-03 |
 | Reliability, relational integrity, transaction boundaries and idempotency | P0-03, P1-01, P1-03, P2-03, P3-03, P4-01, P4-03 |
 | Performance, indexing, bounded queries and caching | P0-03, P1-04, P2-01–P2-04, P4-01, P5-02, P5-03 |
 | Usability, accessibility and frontend organization | P0-02, P1-02, P1-04, P2-01–P2-04, P3-02, P4-02, P5-03 |

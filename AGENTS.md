@@ -144,13 +144,6 @@ Typical capabilities:
 - upload deliverables;
 - respond to feedback;
 - inspect activity;
-- administer demo data when needed.
-
-### Public Demo Visitor
-
-Optional portfolio-facing actor for a later version.
-
-A demo visitor may explore a synthetic seeded client workspace without seeing real customer data. Any mutations must be sandboxed, resettable, or disabled.
 
 ## Application Responsibilities
 
@@ -237,7 +230,6 @@ Responsibilities:
 - file browser/upload UI;
 - feedback/comments;
 - activity timeline;
-- later: portfolio-safe demo workspace.
 
 Constraints:
 - role-specific UI is only a convenience; the API is the authority;
@@ -830,7 +822,6 @@ Add:
 - transactional email;
 - search/filtering;
 - analytics;
-- demo workspace;
 - audit improvements;
 - stronger rate limiting.
 
@@ -872,9 +863,8 @@ Never commit:
 - webhook secrets;
 - provider API keys.
 
-Use synthetic fixtures and seed data for screenshots, demos, and tests.
-
-The demo environment must never share access to production client data.
+Use synthetic fixtures and local seed data for screenshots and tests. Never expose production
+client data in public portfolio evidence.
 
 ## Engineering Style
 

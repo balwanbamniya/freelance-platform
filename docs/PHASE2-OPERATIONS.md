@@ -10,26 +10,23 @@ the merge commit, workflow run, Worker version IDs, D1 migration list, Time Trav
 results outside the repository. Do not record tokens, email bodies, secret values, or customer data.
 
 1. Run the full local gate and all three production `deploy:dry-run` scripts.
-2. Capture the staging D1 bookmark, list pending migrations, then apply them.
-3. Deploy staging API, start SPA, and client SPA; run staging security and browser smoke checks.
-4. Complete the temporary D1 recovery drill described below.
-5. Capture the production bookmark and verify the target database and reviewed migration list.
-6. Apply production migrations before deploying code that requires them.
-7. Provision the first owner only while the production database contains no workspace.
-8. Deploy production API, start SPA, and client SPA from the exact merged commit.
-9. Run the production topology checks and synthetic engagement before real onboarding.
+2. Complete the temporary D1 recovery drill described below using synthetic data.
+3. Capture the production bookmark and verify the target database and reviewed migration list.
+4. Apply production migrations before deploying code that requires them.
+5. Provision the first owner only while the production database contains no workspace.
+6. Deploy production API, start SPA, and client SPA from the exact merged commit.
+7. Run production topology, authentication, email and file checks on custom domains.
 
-Production commands use the default Wrangler environment; staging uses `--env staging` through the
-package scripts. The committed Wrangler files own the D1 binding and custom domains.
+Production commands use the default Wrangler environment. The committed Wrangler files own the
+production D1/R2 bindings and custom domains; the named `local` API environment is local-only.
 
 ## Migration recovery drill
 
-Create a uniquely named temporary D1 database in the same account. Never point the drill at staging
-or production. Bind it through a temporary Wrangler configuration outside the checkout, apply the
-full migration chain, insert only synthetic fixtures, and capture its Time Travel bookmark. Mutate a
-sentinel row, restore the bookmark, verify that the sentinel returned to its original state, and
-record the undo bookmark returned by the restore. Delete only the resolved temporary database ID
-after verification.
+Use a disposable local D1 database, separate from normal local state and production. Apply the full
+migration chain, insert synthetic fixtures, and verify the schema and rollback behavior. For remote
+Time Travel command rehearsal, use a uniquely named temporary D1 database in the same account bound
+through a temporary config outside the checkout. Record its bookmark privately, mutate a sentinel,
+restore, verify the result and undo bookmark, then delete only that resolved temporary database ID.
 
 For a released schema defect, prefer a reviewed forward migration. Use Time Travel only for data
 loss or corruption that cannot be forward-fixed safely. A restore overwrites the live database and
@@ -57,11 +54,9 @@ a session.
 - Verify exact-origin CORS for both production frontends and absence of CORS headers for a foreign
   origin. Auth writes from the start origin and foreign origins must be denied.
 - Verify the session cookie is host-only, `HttpOnly`, `Secure`, `SameSite=Lax`, and `Path=/`.
-- Submit a real Turnstile-protected inquiry and confirm the Resend delivery/callback path without
-  recording the link token.
-- Complete one synthetic owner/client revision, resubmission, approval, delivery, and completion.
-  Confirm stable timeline order, exactly-once events, derived progress, and denial of an unassigned
-  project.
+- Complete controlled Turnstile, Resend and authenticated client checks with an operator-controlled
+  inbox without recording link tokens or creating untracked customer-like records. The stateful
+  flagship journey and negative isolation cases run against local D1 in CI.
 - Inspect structured Worker logs by request ID. Query strings are redacted, invocation logs are
   disabled, and logs must contain no cookie, authorization header, token, secret, email body, SQL, or
   provider response body.
@@ -72,7 +67,7 @@ authenticated live `wrangler tail` transport can still include the raw request U
 wrapper, so never place credentials in query strings and do not retain tail wrappers as release
 artifacts; use the structured application log entry for diagnosis.
 
-## Guarded synthetic cleanup
+## Guarded synthetic cleanup, when a production operator check creates data
 
 Record the synthetic IDs as they are created. Before cleanup, assert the project/client/email values
 match the release fixture and none of the IDs equals the owner or workspace. Revoke fixture sessions,
@@ -80,9 +75,3 @@ then delete the fixture project (cascading milestones, comments, memberships, an
 the fixture client links, and finally the synthetic client user only if it has no remaining access.
 Delete the synthetic inquiry separately by its recorded ID. Re-query every recorded ID and verify the
 owner, workspace, and owner membership invariant remains exactly one.
-
-## Phase 2 limits
-
-Phase 2 uses manual client/project creation and preview/delivery URLs. Proposal acceptance/conversion,
-R2 file uploads, public demo workspaces, multi-workspace administration, invoicing, and later-phase
-automation are intentionally unavailable. Do not imply those features are released.

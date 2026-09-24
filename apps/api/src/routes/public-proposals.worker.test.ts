@@ -403,7 +403,7 @@ describe("P3-03 atomic proposal conversion", () => {
     ).toEqual({ count: 1 });
   });
 
-  it("captures only synthetic staging email and retries the configured one-shot failure", async () => {
+  it("captures only synthetic local email and retries the configured one-shot failure", async () => {
     await database
       .prepare("UPDATE inquiries SET contact_email=? WHERE id=?")
       .bind("phase3-failure@example.test", ids.inquiry)

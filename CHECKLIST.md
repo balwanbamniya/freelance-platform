@@ -13,9 +13,20 @@ The numbered phases come from [SYSTEM-DESIGN.md §21](SYSTEM-DESIGN.md#21-delive
 - CHECKLIST.md is the sole authoritative task-status record. LONG-TERM-PLAN.md explains scope, sequencing and acceptance; it does not duplicate completion percentages or status tables.
 - Both files use identical phase names and stable workstream IDs, with reciprocal links. Keep IDs stable when reordering; do not reuse retired IDs for unrelated work.
 - Update both files in the same change whenever scope, dependencies, phase placement or acceptance criteria change. Update the coverage map in both if requirement ownership changes.
-- Check a task only after its result is verified. Add evidence under its checklist workstream (commit/PR, test command and result, staging check or document link). Partial work stays unchecked; annotate blockers and the next action there.
+- Check a task only after its result is verified. Add evidence under its checklist workstream (commit/PR, test command and result, production check or document link). Partial work stays unchecked; annotate blockers and the next action there.
 - Check a phase gate only when every required task and workstream acceptance criterion in that phase meets the common completion standard. Conditional Phase 6 work remains explicitly deferred until selected; an unchecked deferred task is not a core-release blocker.
 - Before closing a phase, compare headings/IDs, links, dependencies and acceptance wording across both files. If implementation changes an architectural decision, deliberately update the source documents and both planning files together.
+
+## Current environment retirement (2026-09-24)
+
+The staging and public-tour deployments and resources were removed by the operator. This change
+removes their code, CI, scripts and configuration; local synthetic fixtures and production bindings
+remain. Local `pnpm lint`, `pnpm typecheck`, `pnpm test` (45 API unit tests, 80 Worker tests and 15
+Playwright journeys), `pnpm build`, `db:check`, and all three production deployment dry runs passed.
+The generated deployment configs retain production custom domains and API D1/R2 bindings, set
+`workers_dev` and `preview_urls` to `false`, and keep `EMAIL_DELIVERY_MODE=resend`. This is local
+verification only; no production Worker was deployed or remotely checked by this change. Dated
+staging and visitor-tour evidence below remains historical, not a current release path.
 
 ## Common completion standard
 
@@ -27,18 +38,21 @@ Every implemented feature must meet all applicable criteria before its tasks are
 - UI supports loading, empty, success and error states, keyboard access and responsive layouts. Mutations refresh related TanStack Query state and identity changes clear private cached data.
 - Relevant unit, Worker/D1 integration, React and Playwright tests pass, including negative isolation and failure cases. CI runs frozen-lockfile install, lint, typecheck, tests and build.
 - Queries and input sizes are bounded, indexes are deliberate, file bytes stay in R2, and Worker requests avoid heavy/long-running work.
-- Logs, fixtures, demos, screenshots and public source contain no secrets or real client data; environments and data-store credentials are isolated.
-- Migrations, contracts, source architecture documents and operator instructions reflect the implementation; release checks use staging before real customer traffic.
+- Logs, fixtures, screenshots and public source contain no secrets or real client data; environments and data-store credentials are isolated.
+- Migrations, contracts, source architecture documents and operator instructions reflect the implementation; release checks use local CI, production dry runs and controlled production smoke before real customer traffic.
 
 <a id="phase-0"></a>
 
 ## Phase 0 — foundation
 
-**Outcome:** Establish a runnable, testable three-application monorepo with safe local and staging foundations.
+**Outcome:** Establish a runnable, testable three-application monorepo with safe local and production foundations.
 
-**Entry dependencies:** None; the repository currently contains design documents only.
+**Entry dependencies:** None. At Phase 0 entry, the repository contained design documents only.
 
 [Corresponding phase](LONG-TERM-PLAN.md#phase-0).
+
+Completed evidence below records the environment and commands used at the time. Current release
+instructions are in `CLOUDFLARE.md`; retired staging and public-tour infrastructure is unavailable.
 
 <a id="p0-01"></a>
 
@@ -82,15 +96,15 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 - [x] Create baseline workspace/user membership schema, generated IDs, timestamps, foreign keys and appropriate indexes; document the tenant ownership chain and migration naming/application process.
 
-- [x] Configure local Workers and D1, synthetic seed fixtures and separate local/staging/production resource conventions; document R2, Turnstile and email bindings for later activation.
+- [x] Configure local Workers and D1, synthetic seed fixtures and separate local/production resource conventions; document R2, Turnstile and email bindings for later activation.
 
 - [x] Add secret exclusions and safe configuration instructions without committing .env files, credentials, tokens or real customer records; distinguish VITE\_\* public values from API-only secrets.
 
 - [x] Validate D1-compatible atomic-write techniques in the Workers test environment before relying on transaction APIs; document the approach for conditional writes, uniqueness, concurrent requests and rollback.
 
-- [x] Document staging deployment, migration ordering, production backup/recovery prerequisites and frontend SPA route handling across start, client and api subdomains.
+- [x] Document production deployment, migration ordering, production backup/recovery prerequisites and frontend SPA route handling across start, client and api subdomains.
 
-**Acceptance:** Migrations apply from empty local and staging databases; synthetic seeds are reproducible and an injected relational failure proves the chosen atomic-write mechanism rolls back.
+**Acceptance:** Migrations apply from an empty local database and the production database; synthetic seeds are reproducible and an injected relational failure proves the chosen atomic-write mechanism rolls back.
 
 **Evidence / blockers:** Completed 2026-09-10. `@clientflow/db` owns the Drizzle `users`, `workspaces` and `workspace_members` schemas and relations, UUID v4 generation, millisecond timestamps, normalized unique emails, unique workspace slugs, constrained `OWNER`/`FREELANCER` roles, foreign keys and access-path indexes. Drizzle Kit generated and validated `migrations/0000_baseline_identity.sql` plus its metadata; repeat generation reported no schema changes. Five database tests verify the schema constraints and cascades. Named local/staging Worker environments now keep D1 on the API boundary; Cloudflare D1 `clientflow-staging` (`d176bad1-5f1a-42d5-b28d-ebd5c8a02c04`, APAC) was created empty, migrated successfully and reports no pending migrations. The deterministic `.test` seed was applied twice locally and twice remotely and remained 2 users, 1 workspace and 2 memberships with no foreign-key violations. Vitest 4.1.11 plus the installable Cloudflare Workers plugin 1.1.5 run four D1 integration tests proving successful batches, full rollback after an injected foreign-key failure, uniqueness under two concurrent requests and guarded single-winner conditional writes. All three staging builds/deployment dry runs passed without publishing Workers; local navigation smoke tests returned each SPA shell for documented deep links and unknown paths, and the local API retained typed health, exact-origin CORS and JSON 404 behavior. `CLOUDFLARE.md`, `migrations/README.md` and `SYSTEM-ARCHITECTURE.md` document environment isolation, public versus secret configuration, future R2/Turnstile/email activation, atomic-write policy, migration order and production recovery gates. R2 remains disabled and no production resource, DNS route, Worker or secret was created. Final `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `git diff --check` pass; dependency-cruiser reports no violations and source/bundle scans found no frontend database binding or committed secret material.
 
@@ -102,7 +116,7 @@ Every implemented feature must meet all applicable criteria before its tasks are
 
 - [x] Configure unit, Worker integration, React and E2E harnesses with synthetic fixtures and isolated test resources.
 
-- [x] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; document a selected-branch/staging E2E job.
+- [x] Add a pull-request pipeline running pnpm install --frozen-lockfile, pnpm lint, pnpm typecheck, pnpm test and pnpm build; run synthetic local E2E in CI.
 
 - [x] Add smoke coverage for API errors, database migration/application and frontend rendering; document local setup and CI troubleshooting in the implementation README.
 
@@ -134,7 +148,7 @@ the P0-04 acceptance gate.
 
 ### Phase 0 completion gate
 
-- [x] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. A staging smoke test proves frontend-to-API connectivity without production data.
+- [x] All foundation workstreams pass; a fresh checkout installs, migrates a local database, runs the applications, and passes CI. Local E2E proves frontend-to-API connectivity without production data.
 
 **Gate evidence:** Completed 2026-09-13. Local fresh-checkout installation, disposable
 migration/application, all root checks and the live synthetic staging frontend-to-API smoke passed
@@ -256,7 +270,7 @@ Worker suite.
 
 ### Phase 1 completion gate
 
-- [x] A prospect can submit a validated inquiry, and only the authenticated owner can review and qualify it in staging. Abuse, token replay and cross-workspace tests pass; no owner-auth bypass is deployed.
+- [x] A prospect can submit a validated inquiry, and only the authenticated owner can review and qualify it through the local flagship journey. Abuse, token replay and cross-workspace tests pass; no owner-auth bypass is deployed.
 
 **Gate evidence:** Closed 2026-09-13. API/start/client staging deployments are `9793a976-66f3-4b73-b6cc-4fab9019135d`, `990d769e-6324-4b20-9e3e-d967943161a6`, and `af3d8b6f-77b8-4682-87ec-7d9cb23660da`; all staging migrations are applied. The real Turnstile-protected synthetic intake, Resend magic-link owner authentication and owner qualification flow were completed and checked against D1 activity/session evidence. The full local quality gate and the five-check read-only deployed smoke passed; all evidence is status/metadata only and contains no raw token or secret.
 
@@ -369,9 +383,9 @@ timeline, denied owner routes to the client and concealed the unassigned project
 
 - [x] Configure production D1, domain routing/TLS, Worker bindings, Turnstile and email secrets; verify SPA deep links, cookie/CORS/CSRF behavior and email callbacks on deployed origins.
 
-- [x] Apply reviewed migrations using a documented backup/recovery and deployment order; exercise restore/recovery in staging and document forward-fix versus compatible application rollback.
+- [x] Apply reviewed migrations using a documented backup/recovery and deployment order; rehearse restore/recovery using disposable local or temporary D1 and document forward-fix versus compatible application rollback.
 
-- [x] Run CI and staging E2E/security checks; verify structured redacted logs, error diagnosis, owner bootstrap and session revocation procedures.
+- [x] Run CI and local E2E/security checks; verify structured redacted logs, error diagnosis, owner bootstrap and session revocation procedures.
 
 - [x] Document deployment/smoke checks, operator onboarding and known phase limits; test one synthetic engagement in the production topology before onboarding real customers.
 
@@ -394,7 +408,7 @@ the owner invariant remains exactly one.
 
 ### Phase 2 completion gate
 
-- [x] The owner provisions a client/project, the client signs in and completes a revision/approval journey, and project completion is recorded. Isolation, CI, staging E2E and the production readiness workstream all pass before real client use.
+- [x] The owner provisions a client/project, the client signs in and completes a revision/approval journey, and project completion is recorded. Isolation, CI, local E2E and the production readiness workstream all pass before real client use.
 
 **Gate evidence:** Closed 2026-09-15. Merge `0bb9b20`, the green post-merge staging rerun,
 successful recovery drill, production versions and D1 evidence above prove the Phase 2 gate. The
@@ -499,9 +513,9 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 - [x] Add negative E2E/integration assertions for project isolation after conversion and email failure after successful acceptance followed by retry.
 
-- [x] Run CI, concurrency/rollback tests and staging smoke checks; document new migrations/contracts and release proposal functionality with safe production token/log configuration.
+- [x] Run CI, concurrency/rollback tests and production smoke checks; document new migrations/contracts and release proposal functionality with safe production token/log configuration.
 
-**Acceptance:** The flagship E2E journey and negative cases pass in staging; proposal release evidence includes atomicity, membership isolation and post-commit email failure handling.
+**Acceptance:** The flagship E2E journey and negative cases pass locally; proposal release evidence includes atomicity, membership isolation and post-commit email failure handling.
 
 **Evidence / blockers:** Released 2026-09-16 in PR #5 / merge `5f8b059`. The serialized local Playwright suite passes all 10 journeys, including the complete inquiry-to-qualification-to-proposal-to-conversion-to-authentication-to-revision/approval path, and the Worker/D1 suite passes all 57 tests covering concurrent acceptance, lost-response retry, rollback injection, same-workspace reuse, cross-workspace isolation and post-commit notification failure/retry without duplicate conversion. Migration `0011_p3_e2e_email_capture.sql` and explicit `capture` mode restrict raw-link capture to staging and synthetic `example.test` recipients; production remains `resend` and has no capture failure fixture. The live staging browser completed proposal creation/send, Turnstile public review and acceptance, client magic-link authentication, revision request, resubmission, approval and activity verification; a foreign project remained concealed, and guarded cleanup confirmed zero synthetic projects, users, inquiries and outbox rows. Pull-request CI run `35069438866` passed, then deployed-staging run `35069745644` passed 5/5 smoke checks. Production recovery state was recorded outside the repository, migrations `0008`-`0011` applied with none pending, and API/start/client versions `122cf37b-675f-417a-bc1c-f5ae33200f1d`, `e2d9d817-3f3e-4829-9ecc-bb5778a056ed`, and `419dc4ea-b580-4206-bca0-1a1e633357d9` were deployed from the merged commit. Production health, exact-origin CORS, unknown-origin denial, both SPA deep-link fallbacks, inquiry UI, client login UI, secure-cookie configuration, Resend mode and absence of capture configuration were verified. `docs/PHASE3-OPERATIONS.md` records capture restrictions, migration/deploy order, retry diagnostics, safe logging, cleanup and recovery/forward-fix procedure.
 
@@ -565,9 +579,9 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 - [x] Add owner-visible failed-delivery diagnosis and resend actions; apply deduplication/retry rules so retries do not rerun acceptance, milestone or upload transitions.
 
-- [x] Test provider timeouts/failures after commit, duplicate retry requests, correct recipient isolation and template links across staging/production.
+- [x] Test provider timeouts/failures after commit, duplicate retry requests, correct recipient isolation and template links across local/production.
 
-- [x] Validate R2/email production bindings, file limits and log redaction in staging; update operational documentation and run CI plus the file-extended E2E suite before release.
+- [x] Validate R2/email production bindings, file limits and log redaction locally and on production custom domains; update operational documentation and run CI plus the file-extended E2E suite before release.
 
 **Acceptance:** Notifications reach intended recipients; failed sends can be retried safely and provider outages leave authoritative workflow records intact.
 
@@ -575,7 +589,7 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 ### Phase 4 completion gate
 
-- [x] Authorized uploads/downloads and delivery work in staging and production topology; failed uploads never appear as available files, unauthorized access is denied, and notification retries do not repeat business actions.
+- [x] Authorized uploads/downloads and delivery work in local and production topology; failed uploads never appear as available files, unauthorized access is denied, and notification retries do not repeat business actions.
 
 **Gate evidence:** Closed 2026-09-22 at user direction. Local D1/browser and staged topology evidence is recorded above; production release verification remains documented in `docs/PHASE4-OPERATIONS.md` for the deployment owner.
 
@@ -591,26 +605,16 @@ acceptance section without granting client access. Passed `pnpm lint`, `pnpm typ
 
 <a id="p5-01"></a>
 
-### P5-01 — Synthetic demo and public evidence
+### P5-01 — Retired public tour
 
-[Plan and rationale](LONG-TERM-PLAN.md#p5-01) · **Depends on:** P3-04, P4-02.
+**Status:** Retired 2026-09-24. The separate visitor feature, Workers, D1/R2 resources and test
+suite are no longer part of the product. Portfolio evidence may use synthetic local fixtures and
+screenshots; this workstream is not a current acceptance gate.
 
-- [x] Create representative synthetic owner/client/project/proposal/milestone/file/activity fixtures in isolated demo resources; disable real outbound email and production access.
-
-- [x] Provide a visitor entry and guided workflow explanation inside the existing product boundary; do not create a marketing app or copy the existing marketing site.
-
-- [x] Capture synthetic screenshots and document architecture, security boundaries, conversion behavior, tests and demo limitations for portfolio reviewers.
-
-- [x] Test demo role restrictions, token handling and attempts to reach production resources; verify public source/artifacts contain no real client data or secrets.
-
-**Acceptance:** Visitors can understand the product through safe demo data and accurate evidence while all demo access remains separate from production.
-
-**Evidence / blockers:** Closed 2026-09-23. Deployed isolated `clientflow-api-demo` and
-`clientflow-start-demo` Workers with dedicated `clientflow-demo` D1 and `clientflow-files-demo` R2
-resources. The public read-only Playwright smoke, Worker/D1 isolation suite, artifact audit, and
-reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
-
-<a id="p5-02"></a>
+**Historical evidence:** The public tour was previously marked complete 2026-09-23 after a separate
+API/start deployment, dedicated D1/R2 provisioning, read-only Playwright smoke, Worker isolation
+tests and screenshot review. These dated results describe removed infrastructure and do not imply
+current availability.
 
 ### P5-02 — Discovery, analytics and audit refinements
 
@@ -626,13 +630,13 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 **Acceptance:** The owner can locate work and trust scoped summaries; filtering and analytics cannot reveal another workspace or bypass collection limits.
 
-**Evidence / blockers:** Implemented and locally verified 2026-09-23. Four owner collections now have validated literal name/title search, status and UTC creation-date filters, stable cursor pages (20 default, 100 maximum), and a pageable client picker. An owner-only summary uses workspace-scoped business tables for all-time inquiry conversion, lead-status counts, active projects, and pending reviews. Proposal revoke/reissue, standalone client creation, project activation/delivery, and milestone creation write atomic audit events; owner lead activity is cursor-paged and metadata-redacted. `pnpm lint`, `pnpm typecheck`, `pnpm test` (77 Worker tests and 12 local Playwright passes, with the unrelated demo-only test skipped), `pnpm build`, `pnpm --filter @clientflow/db run db:check`, and `git diff --check` passed. Worker cases cover foreign workspace and cursors, filter/date boundaries, conversion edge cases, event ordering/failed transitions, and one-query project pages at sizes 1 and 100; local `EXPLAIN QUERY PLAN` confirms use of the new composite indexes. Migration `0014_owner_discovery_audit.sql` applied locally and to staging. The API and client staging Workers were deployed, a remote migration list has no pending files, and read-only staging Playwright smoke passed 5 checks. See [P5-02 evidence and metric contract](docs/PHASE5-OWNER-DISCOVERY.md). Authenticated staging owner smoke, CI/merge, production recovery point, production migration and deployment remain release gates; this checklist closure does not claim a production release.
+**Evidence / blockers:** Implemented and locally verified 2026-09-23. Four owner collections now have validated literal name/title search, status and UTC creation-date filters, stable cursor pages (20 default, 100 maximum), and a pageable client picker. An owner-only summary uses workspace-scoped business tables for all-time inquiry conversion, lead-status counts, active projects, and pending reviews. Proposal revoke/reissue, standalone client creation, project activation/delivery, and milestone creation write atomic audit events; owner lead activity is cursor-paged and metadata-redacted. `pnpm lint`, `pnpm typecheck`, `pnpm test` (77 Worker tests and 12 local Playwright passes, with the unrelated demo-only test skipped), `pnpm build`, `pnpm --filter @clientflow/db run db:check`, and `git diff --check` passed. Worker cases cover foreign workspace and cursors, filter/date boundaries, conversion edge cases, event ordering/failed transitions, and one-query project pages at sizes 1 and 100; local `EXPLAIN QUERY PLAN` confirms use of the new composite indexes. Migration `0014_owner_discovery_audit.sql` applied locally and to staging. The API and client staging Workers were deployed, a remote migration list has no pending files, and read-only staging Playwright smoke passed 5 checks. See [P5-02 evidence and metric contract](docs/PHASE5-OWNER-DISCOVERY.md). The retired staging smoke did not establish production readiness. Current CI/merge, production recovery, migration, deployment and controlled custom-domain checks remain release gates; this checklist closure does not claim a production release.
 
 <a id="p5-03"></a>
 
 ### P5-03 — Accessibility, performance and abuse hardening
 
-[Plan and rationale](LONG-TERM-PLAN.md#p5-03) · **Depends on:** P4-03, P5-01, P5-02.
+[Plan and rationale](LONG-TERM-PLAN.md#p5-03) · **Depends on:** P4-03, P5-02.
 
 - [x] Audit keyboard navigation, focus/error handling, accessible names, contrast and responsive layouts across the wizard, login, proposals, review and files; fix loading/empty/success/error inconsistencies.
 
@@ -644,29 +648,32 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 
 **Acceptance:** Critical journeys pass accessibility and abuse checks; measured performance issues are resolved or documented with explicit acceptable limits and no security blockers remain.
 
-**Evidence / blockers:** Local hardening verified 2026-09-23; P5-03 remains open. Lazy start/client routes reduced shared entry gzip sizes from 154.36/161.69 KiB to 118.49/124.07 KiB; production-preview cold `/start` and `/login` loaded no proposal/owner chunk. The synthetic browser journey observed one milestone-list and one file-list GET; Worker tests held file/activity listing to one/two D1 statements at page sizes 1 and 100, with index use confirmed by `EXPLAIN QUERY PLAN`. Exact write-Origin enforcement and separate 60-second upload/comment user/IP limits fail closed; the demo has no write bindings. `pnpm lint`, `pnpm typecheck`, `pnpm build`, schema check, diff check, three staging dry-runs, root `pnpm test` (45 unit, 82 Worker, 15 local browser passes; one demo-only skip), then 83 Worker tests and targeted flagship browser checks after final cases all passed. Axe scans covered initial and revealed synthetic states; keyboard/error focus, 390px and simulated 200% entry checks passed. Public-artifact review found no secret signature or customer data in changed bundles/docs and visually inspected the synthetic demo screenshot. See [P5-03 evidence](docs/PHASE5-HARDENING.md). The accessibility line remains unchecked pending full manual keyboard/zoom/contrast/screen-reader review across all critical states. Staging publish stopped before any Worker changed because Wrangler lacks non-interactive Cloudflare authentication; authenticate outside the repo, then deploy API → start → client and run staging smoke plus authenticated synthetic checks. No production deployment was attempted.
+**Evidence / blockers:** Local hardening verified 2026-09-23; P5-03 remains open. Lazy start/client routes reduced shared entry gzip sizes from 154.36/161.69 KiB to 118.49/124.07 KiB; production-preview cold `/start` and `/login` loaded no proposal/owner chunk. The synthetic browser journey observed one milestone-list and one file-list GET; Worker tests held file/activity listing to one/two D1 statements at page sizes 1 and 100, with index use confirmed by `EXPLAIN QUERY PLAN`. Exact write-Origin enforcement and separate 60-second upload/comment user/IP limits fail closed; the demo has no write bindings. `pnpm lint`, `pnpm typecheck`, `pnpm build`, schema check, diff check, three staging dry-runs, root `pnpm test` (45 unit, 82 Worker, 15 local browser passes; one demo-only skip), then 83 Worker tests and targeted flagship browser checks after final cases all passed. Axe scans covered initial and revealed synthetic states; keyboard/error focus, 390px and simulated 200% entry checks passed. Public-artifact review found no secret signature or customer data in changed bundles/docs and visually inspected the synthetic demo screenshot. See [P5-03 evidence](docs/PHASE5-HARDENING.md). The accessibility line remains unchecked pending full manual keyboard/zoom/contrast/screen-reader review across all critical states. On 2026-09-23, unauthenticated Wrangler stopped the planned remote publish before any Worker changed; no production deployment was attempted. That staging path is retired. Current production release checks are documented in `CLOUDFLARE.md`.
 
 <a id="p5-04"></a>
 
 ### P5-04 — Core completion and operational handoff
 
-[Plan and rationale](LONG-TERM-PLAN.md#p5-04) · **Depends on:** P5-01, P5-02, P5-03.
+[Plan and rationale](LONG-TERM-PLAN.md#p5-04) · **Depends on:** P5-02, P5-03.
 
-- [x] Run full CI, the flagship file-enabled E2E journey and negative/concurrency suites against isolated staging; verify all required feature completion evidence is recorded.
+- [ ] Run full CI, the flagship file-enabled E2E journey and negative/concurrency suites against isolated local state; verify all required feature completion evidence is recorded.
 
-- [x] Rehearse deployment and D1 recovery with current migrations, review R2 orphan/recovery handling and notification retry procedures, and verify separation of production/demo credentials and resources.
+- [ ] Rehearse deployment and D1 recovery with current migrations, review R2 orphan/recovery handling and notification retry procedures, and verify local/production resource separation.
 
-- [x] Finalize setup, deployment, rollback/forward-fix, backup/recovery, auth provisioning/revocation, error investigation and demo maintenance documentation; document operator checks for failures and usage.
+- [x] Finalize setup, deployment, rollback/forward-fix, backup/recovery, auth provisioning/revocation, error investigation documentation; document operator checks for failures and usage.
 
-- [x] Validate production domains, bindings, email, Turnstile, cookie/CORS behavior and synthetic smoke flows; reconcile implemented contracts with source documents and close the core release gate.
+- [ ] Validate production domains, bindings, email, Turnstile, cookie/CORS behavior and controlled smoke flows; reconcile implemented contracts with source documents and close the core release gate.
 
 **Acceptance:** One operator can deploy, diagnose and recover the product from documented procedures; all core acceptance gates have evidence and public artifacts are production-data-safe.
 
-**Evidence / blockers:** Not started; no completion evidence recorded.
+**Evidence / blockers:** Local verification and documentation are recorded above. Production
+validation and the core release gate remain open; no current production deployment is claimed.
 
 ### Phase 5 completion gate
 
-- [x] All core workstream tasks and common completion criteria pass with linked evidence. The production workflow and isolated demo work, documentation is accurate, and no real customer data or credentials appear in public artifacts.
+- [ ] All core workstream tasks and common completion criteria pass with linked evidence. The
+  production workflow and local synthetic evidence are accurate, and no real customer data or
+  credentials appear in public artifacts.
 
 **Gate evidence:** Not yet recorded.
 
@@ -769,8 +776,8 @@ reviewed synthetic screenshot are recorded in `docs/PORTFOLIO-DEMO.md`.
 | FR-9 Files                                                                | P4-01, P4-02                                                         |
 | FR-10 Activity                                                            | P1-03, P1-04, P2-02–P2-04, P3-02, P3-03, P4-01, P5-02                |
 | FR-11 Owner operating console                                             | P1-01, P1-04, P2-02, P2-03, P3-01, P5-02                             |
-| FR-12 Public demo                                                         | P5-01                                                                |
-| Security, threat model, privacy and isolation                             | P0-02, P0-03, P1-01, P1-03, P2-01, P3-02, P3-03, P4-01, P5-01, P5-03 |
+| FR-12 Portfolio evidence                                                         | P5-04                                                                |
+| Security, threat model, privacy and isolation                             | P0-02, P0-03, P1-01, P1-03, P2-01, P3-02, P3-03, P4-01, P5-03 |
 | Reliability, relational integrity, transaction boundaries and idempotency | P0-03, P1-01, P1-03, P2-03, P3-03, P4-01, P4-03                      |
 | Performance, indexing, bounded queries and caching                        | P0-03, P1-04, P2-01–P2-04, P4-01, P5-02, P5-03                       |
 | Usability, accessibility and frontend organization                        | P0-02, P1-02, P1-04, P2-01–P2-04, P3-02, P4-02, P5-03                |

@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
-
-test.skip(e2eTarget !== "local", "The controlled Turnstile journey runs against local test keys.");
+import { targets } from "../fixtures/foundation";
 
 for (const device of [
   { name: "desktop", viewport: { height: 900, width: 1_280 } },

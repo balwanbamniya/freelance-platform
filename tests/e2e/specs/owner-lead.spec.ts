@@ -1,10 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { e2eTarget, targets } from "../fixtures/foundation";
-
-test.skip(
-  e2eTarget !== "local",
-  "This deterministic cross-app journey uses synthetic local API fixtures.",
-);
+import { targets } from "../fixtures/foundation";
 
 test("submits an inquiry and qualifies it in the owner console", async ({ page }) => {
   let submittedBrief: Record<string, unknown> = {};

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sessionCookieOptions } from "./session-cookie";
 
-function env(secure: "false" | "true", sameSite: "Lax" | "None") {
+function env(secure: "false" | "true", sameSite: string) {
   return { AUTH_COOKIE_SAME_SITE: sameSite, AUTH_COOKIE_SECURE: secure } as Cloudflare.Env;
 }
 
@@ -20,11 +20,8 @@ describe("session cookie policy", () => {
     expect(sessionCookieOptions(env("true", "Lax"))).not.toHaveProperty("domain");
   });
 
-  it("requires Secure whenever staging uses SameSite=None", () => {
-    expect(sessionCookieOptions(env("true", "None"))).toMatchObject({
-      sameSite: "None",
-      secure: true,
-    });
+  it("rejects unsupported cross-site cookie policy", () => {
+    expect(() => sessionCookieOptions(env("true", "None"))).toThrow();
     expect(() => sessionCookieOptions(env("false", "None"))).toThrow();
   });
 });
