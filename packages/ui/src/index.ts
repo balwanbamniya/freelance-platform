@@ -13,4 +13,5 @@ export { EmptyState, type EmptyStateProps } from "./components/empty-state";
 export { Input, type InputProps } from "./components/input";
 export { Logo, type LogoProps } from "./components/logo";
 export { Progress, type ProgressProps } from "./components/progress";
+export { Skeleton, type SkeletonProps } from "./components/skeleton";
 export { Textarea, type TextareaProps } from "./components/textarea";

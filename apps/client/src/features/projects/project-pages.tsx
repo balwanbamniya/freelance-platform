@@ -1,4 +1,16 @@
-import { Button, EmptyState, Progress, Textarea } from "@clientflow/ui";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+  EmptyState,
+  Progress,
+  Skeleton,
+  Textarea,
+} from "@clientflow/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
@@ -48,7 +60,22 @@ export function ProjectListPage({ dashboard = false }: { dashboard?: boolean }) 
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
-  if (projects.isPending) return <p role="status">Loading projects…</p>;
+  if (projects.isPending)
+    return (
+      <div aria-busy="true">
+        <p className="sr-only" role="status">
+          Loading projects…
+        </p>
+        <ul aria-hidden="true" className="lead-list">
+          {[0, 1, 2].map((key) => (
+            <li className="detail-card" key={key}>
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/3" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   if (projects.isError) return <p role="alert">{projects.error.message}</p>;
   const items = projects.data.pages.flatMap((page) => page.items);
   if (!items.length)
@@ -193,9 +220,31 @@ export function ProjectMilestonesPage() {
                   }
                   value={feedback[item.id] ?? ""}
                 />
-                <Button onClick={() => mutation.mutate({ id: item.id, action: "request-changes" })}>
-                  Request changes
-                </Button>
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="outline">Request changes</Button>
+                  </DialogTrigger>
+                  <DialogContent aria-describedby={`milestone-changes-description-${item.id}`}>
+                    <DialogTitle>Request changes to “{item.title}”?</DialogTitle>
+                    <DialogDescription id={`milestone-changes-description-${item.id}`}>
+                      The owner will be notified and this milestone moves back to in progress.
+                    </DialogDescription>
+                    <div className="mt-6 flex justify-end gap-3">
+                      <DialogClose asChild>
+                        <Button variant="outline">Cancel</Button>
+                      </DialogClose>
+                      <DialogClose asChild>
+                        <Button
+                          onClick={() =>
+                            mutation.mutate({ id: item.id, action: "request-changes" })
+                          }
+                        >
+                          Confirm request
+                        </Button>
+                      </DialogClose>
+                    </div>
+                  </DialogContent>
+                </Dialog>
                 <Button onClick={() => mutation.mutate({ id: item.id, action: "approve" })}>
                   Approve
                 </Button>

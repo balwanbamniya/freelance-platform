@@ -46,15 +46,63 @@ body {
   top: 1rem;
 }
 
+.app-header {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.app-header > a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.main-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.main-nav-link {
+  color: var(--color-muted-foreground);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.main-nav-link:hover {
+  color: var(--color-fg);
+}
+
+.main-nav-link-active {
+  color: var(--color-fg);
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
 main {
   box-sizing: border-box;
-  width: min(44rem, calc(100% - 2rem));
-  margin: 4rem auto;
+  margin: 2.5rem auto 3rem;
   padding: 2rem;
   border: 1px solid var(--color-border);
   border-radius: 1rem;
   background: var(--color-surface);
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%);
+}
+
+main.content-narrow {
+  width: min(44rem, calc(100% - 2rem));
+}
+
+main.content-wide {
+  width: min(72rem, calc(100% - 2rem));
 }
 
 h1 {

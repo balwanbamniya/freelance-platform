@@ -132,6 +132,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     .getByLabel("Feedback for Launch review")
     .fill("Please make the mobile handoff notes clearer.");
   await prospect.getByRole("button", { name: "Request changes" }).click();
+  await prospect.getByRole("button", { name: "Confirm request" }).click();
   await expect(prospect.getByText("CHANGES_REQUESTED", { exact: true })).toBeVisible();
   await owner.reload();
   await expect(owner.getByText(/Launch review · CHANGES_REQUESTED/)).toBeVisible();

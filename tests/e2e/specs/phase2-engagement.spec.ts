@@ -66,6 +66,7 @@ test("owner and client complete a revision, approval, delivery, and completion j
   await client.getByRole("link", { name: "Milestones" }).click();
   await client.getByLabel("Feedback for Design review").fill("Please tighten the mobile spacing.");
   await client.getByRole("button", { name: "Request changes" }).click();
+  await client.getByRole("button", { name: "Confirm request" }).click();
   await expect(client.getByText("CHANGES_REQUESTED")).toBeVisible();
 
   await owner.reload();

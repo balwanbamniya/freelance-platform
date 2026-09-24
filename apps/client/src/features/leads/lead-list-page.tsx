@@ -1,4 +1,4 @@
-import { Badge, Button, EmptyState } from "@clientflow/ui";
+import { Badge, Button, EmptyState, Skeleton } from "@clientflow/ui";
 import { leadCollectionStatuses } from "@clientflow/validators";
 import { Link } from "react-router";
 import { useSession } from "../auth/auth-query";
@@ -15,7 +15,22 @@ function Content() {
   const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
   const controls = useCollectionControls();
   const leads = useLeads(workspaceId, controls.cursor, controls.filters);
-  if (leads.isPending) return <p role="status">Loading leads…</p>;
+  if (leads.isPending)
+    return (
+      <div aria-busy="true">
+        <p className="sr-only" role="status">
+          Loading leads…
+        </p>
+        <ul aria-hidden="true" className="lead-list">
+          {[0, 1, 2].map((key) => (
+            <li className="detail-card" key={key}>
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-1/3" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   if (leads.isError)
     return (
       <div role="alert">

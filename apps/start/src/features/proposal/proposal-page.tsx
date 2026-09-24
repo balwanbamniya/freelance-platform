@@ -1,9 +1,18 @@
-import { Button, Textarea } from "@clientflow/ui";
+import { Button, Skeleton, Textarea } from "@clientflow/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { TurnstileWidget } from "../inquiry/turnstile-widget";
 import { acceptProposal, declineProposal, getPublicProposal, requestChanges } from "./proposal-api";
+
+function ActionError({ error }: { error: Error | null }) {
+  if (!error) return null;
+  return (
+    <p className="text-sm font-medium text-red-700" role="alert">
+      {error.message}
+    </p>
+  );
+}
 
 function Money({ amountMinor, currency }: { amountMinor: number; currency: string }) {
   return (
@@ -43,9 +52,17 @@ export function ProposalPage() {
   });
   if (proposal.isPending)
     return (
-      <p className="max-w-2xl py-10 text-slate-600" role="status">
-        Loading proposal…
-      </p>
+      <div aria-busy="true" className="max-w-2xl space-y-3 py-10">
+        <p className="sr-only" role="status">
+          Loading proposal…
+        </p>
+        <div aria-hidden="true" className="space-y-3">
+          <Skeleton className="h-9 w-3/4" />
+          <Skeleton className="h-5 w-full" />
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-7 w-1/3" />
+        </div>
+      </div>
     );
   if (proposal.isError || proposal.data.state === "UNAVAILABLE")
     return (
@@ -113,6 +130,19 @@ export function ProposalPage() {
           ))}
         </ol>
       </div>
+      <div className="space-y-2 border-t border-slate-200 pt-6">
+        <h2 className="text-lg font-semibold text-slate-950">Terms</h2>
+        <div className="space-y-3 text-slate-700">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Revisions</h3>
+            <p>{active.revisionTerms}</p>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Support</h3>
+            <p>{active.supportTerms}</p>
+          </div>
+        </div>
+      </div>
       <div className="space-y-3 border-t border-slate-200 pt-6">
         <h2 className="text-lg font-semibold text-slate-950">Acceptance</h2>
         {accept.isSuccess ? (
@@ -135,6 +165,7 @@ export function ProposalPage() {
             >
               {accept.isPending ? "Accepting…" : "Accept proposal"}
             </Button>
+            <ActionError error={accept.error} />
           </>
         )}
       </div>
@@ -152,16 +183,23 @@ export function ProposalPage() {
             value={note}
           />
         </div>
-        {note.trim() ? (
-          <TurnstileWidget
-            action="proposal_request_changes"
-            onToken={setChangesTurnstileToken}
-            resetSignal={changesReset}
-          />
-        ) : null}
+        <div aria-live="polite">
+          {note.trim() ? (
+            <TurnstileWidget
+              action="proposal_request_changes"
+              onToken={setChangesTurnstileToken}
+              resetSignal={changesReset}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">
+              Describe what should change to run the verification check.
+            </p>
+          )}
+        </div>
         <Button disabled={!valid || changes.isPending} onClick={() => changes.mutate()}>
           {changes.isPending ? "Sending…" : "Request changes"}
         </Button>
+        <ActionError error={changes.error} />
       </div>
       <div className="space-y-3 border-t border-slate-200 pt-6">
         {declineReady ? (
@@ -184,12 +222,8 @@ export function ProposalPage() {
             Prepare to decline
           </Button>
         )}
+        <ActionError error={decline.error} />
       </div>
-      {changes.error || decline.error || accept.error ? (
-        <p className="text-sm font-medium text-red-700" role="alert">
-          {(changes.error ?? decline.error ?? accept.error)?.message}
-        </p>
-      ) : null}
     </section>
   );
 }

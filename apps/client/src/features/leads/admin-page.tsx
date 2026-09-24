@@ -50,6 +50,12 @@ export function AdminPage() {
         <Link className="primary-link" to="/admin/proposals">
           Prepare proposals
         </Link>
+        <Link className="primary-link" to="/admin/clients">
+          Manage clients
+        </Link>
+        <Link className="primary-link" to="/admin/projects">
+          Manage projects
+        </Link>
         <Link className="primary-link" to="/admin/notifications">
           Review notification deliveries
         </Link>
