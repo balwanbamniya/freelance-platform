@@ -18,11 +18,16 @@ export function AppShell() {
   }, [queryClient, session.data]);
 
   return (
-    <main>
-      <header>
-        <Logo />
-      </header>
-      <Outlet />
-    </main>
+    <>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <main id="main">
+        <header>
+          <Logo />
+        </header>
+        <Outlet />
+      </main>
+    </>
   );
 }

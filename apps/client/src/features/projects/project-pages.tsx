@@ -2,8 +2,8 @@ import { Button, EmptyState, Progress, Textarea } from "@clientflow/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { Link, useParams } from "react-router";
+import { ClientGuard } from "../leads/owner-guard";
 import {
   addComment,
   clientProject,
@@ -14,14 +14,6 @@ import {
   projectMilestones,
   reviewMilestone,
 } from "./project-api";
-
-function ClientGuard({ children }: { children: React.ReactNode }) {
-  const session = useSession();
-  if (session.isPending) return <p role="status">Checking your secure session…</p>;
-  if (!session.data?.authenticated || session.data.kind !== "CLIENT")
-    return <Navigate replace to="/login" />;
-  return children;
-}
 
 type ActivityEventType = Awaited<ReturnType<typeof projectActivity>>["items"][number]["eventType"];
 const activityLabels: Record<ActivityEventType, string> = {
@@ -112,7 +104,7 @@ function Detail() {
       <p>
         {item.progress.approved}/{item.progress.total} milestones approved
       </p>
-      <nav>
+      <nav aria-label="Project sections">
         <Link to="milestones">Milestones</Link>
         {" · "}
         <Link to="files">Files</Link>

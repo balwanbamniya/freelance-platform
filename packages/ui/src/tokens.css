@@ -1,0 +1,36 @@
+/**
+ * Shared design tokens for ClientFlow, consumed by apps/start, apps/client,
+ * and packages/ui via relative @import. Values below are the light-theme
+ * defaults (matching apps/start's existing palette); apps/client overrides
+ * the same variable names with its own values in its :root block, so a
+ * future per-app or user-toggled theme only needs to change the override
+ * site, not every consuming component.
+ */
+@theme {
+  --color-bg: #f6f8fc;
+  --color-fg: #172033;
+
+  --color-surface: #ffffff;
+  --color-surface-muted: #f8fafc;
+
+  --color-border: #e2e8f0;
+  --color-border-muted: #cbd5e1;
+
+  --color-muted-foreground: #64748b;
+
+  --color-accent: #2563eb;
+  --color-accent-foreground: #ffffff;
+
+  --color-link: #1d4ed8;
+  --color-accent-subtle: #1d4ed8;
+
+  --color-danger: #b91c1c;
+  --color-danger-foreground: #ffffff;
+  --color-success: #047857;
+  --color-warning: #92400e;
+
+  --color-focus: #2563eb;
+
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+}

@@ -1,10 +1,19 @@
 import { Button } from "@clientflow/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Navigate, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
+import { RouteGuard } from "../leads/owner-guard";
 import { logout } from "./auth-api";
 import { sessionQueryKey, useSession } from "./auth-query";
 
 export function AccountPage() {
+  return (
+    <RouteGuard>
+      <AccountDetails />
+    </RouteGuard>
+  );
+}
+
+function AccountDetails() {
   const session = useSession();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -17,9 +26,7 @@ export function AccountPage() {
     },
   });
 
-  if (session.isPending) return <p role="status">Checking your secure session…</p>;
-  if (session.isError) return <p role="alert">{session.error.message}</p>;
-  if (!session.data?.authenticated) return <Navigate replace to="/login" />;
+  if (!session.data?.authenticated) return null;
 
   return (
     <section className="auth-card" aria-labelledby="account-title">
