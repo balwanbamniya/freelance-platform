@@ -1,3 +1,4 @@
+import { ThemeProvider } from "@clientflow/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -10,16 +11,18 @@ import { NotFoundPage } from "../features/not-found/not-found-page";
 
 function renderApp(initialEntry: string) {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <Routes>
-        <Route Component={AppShell}>
-          <Route path="start" Component={HomePage} />
-          <Route path="inquiry" Component={InquiryPage} />
-          <Route path="inquiry/success" Component={InquirySuccessPage} />
-          <Route path="*" Component={NotFoundPage} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route Component={AppShell}>
+            <Route path="start" Component={HomePage} />
+            <Route path="inquiry" Component={InquiryPage} />
+            <Route path="inquiry/success" Component={InquirySuccessPage} />
+            <Route path="*" Component={NotFoundPage} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </ThemeProvider>,
   );
 }
 
