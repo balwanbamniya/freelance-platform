@@ -12,7 +12,7 @@ import {
 } from "@clientflow/ui";
 import { leadCollectionStatuses } from "@clientflow/validators";
 import { Link } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { useWorkspaceId } from "../auth/auth-query";
 import {
   CollectionFiltersForm,
   CollectionPages,
@@ -22,8 +22,7 @@ import { useLeads } from "./lead-query";
 import { OwnerGuard } from "./owner-guard";
 
 function Content() {
-  const session = useSession();
-  const workspaceId = session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
+  const workspaceId = useWorkspaceId();
   const controls = useCollectionControls();
   const leads = useLeads(workspaceId, controls.cursor, controls.filters);
   if (leads.isPending)
@@ -52,7 +51,6 @@ function Content() {
   return (
     <section className="admin-stack">
       <div>
-        <p className="eyebrow">Owner console</p>
         <h1>Leads</h1>
       </div>
       <CollectionFiltersForm

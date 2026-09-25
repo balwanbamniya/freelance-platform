@@ -1,3 +1,4 @@
+import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { Conflict, NotFound, PayloadTooLarge, ValidationError } from "../lib/errors";
 import { serializeActivityMetadata } from "./inquiry.service";
 
@@ -24,25 +25,6 @@ type FileRow = {
   r2_key: string;
   size: number;
 };
-
-type FileCursor = { createdAt: number; id: string };
-
-function encodeCursor(cursor: FileCursor) {
-  return btoa(JSON.stringify(cursor));
-}
-
-function decodeCursor(cursor: string): FileCursor {
-  try {
-    const value = JSON.parse(atob(cursor)) as FileCursor;
-    if (typeof value.id !== "string" || !Number.isSafeInteger(value.createdAt)) throw new Error();
-    return value;
-  } catch {
-    throw new ValidationError({
-      code: "INVALID_CURSOR",
-      message: "The pagination cursor is invalid.",
-    });
-  }
-}
 
 function contentType(value: string | undefined) {
   const normalized = value?.split(";", 1)[0]?.trim().toLowerCase();
@@ -110,6 +92,11 @@ export async function uploadProjectFile(input: {
 }) {
   const size = contentLength(input.contentLength);
   const type = contentType(input.contentType);
+  const project = await input.database
+    .prepare("SELECT 1 AS found FROM projects WHERE id = ? AND workspace_id = ?")
+    .bind(input.projectId, input.workspaceId)
+    .first();
+  if (!project) throw new NotFound();
   await validateMilestone(input.database, input.projectId, input.milestoneId);
 
   const id = crypto.randomUUID();
@@ -253,9 +240,7 @@ export async function listProjectFiles(input: {
           : null,
     })),
     nextCursor:
-      result.results.length > input.limit && last
-        ? encodeCursor({ createdAt: last.created_at, id: last.id })
-        : null,
+      result.results.length > input.limit && last ? encodeCursor(last.created_at, last.id) : null,
   };
 }
 

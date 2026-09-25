@@ -1,112 +1,55 @@
 # Database migrations
 
-The TypeScript schema in `packages/db/src/schema` is the source of truth. Drizzle Kit generates
-reviewable SQLite migrations and metadata in this directory; Wrangler applies the SQL to D1.
+`packages/db/src/schema` is the source of truth for the schema. Wrangler applies the SQL files in this directory to D1, in numeric order. The `DB` binding and `migrations_dir` are defined in `apps/api/wrangler.jsonc`.
 
-## Naming and generation
+## Changing the schema
 
-Use a short lower-snake-case name that describes one schema change, such as `baseline_identity` or
-`add_inquiries`. From the repository root:
+1. Edit the schema, then generate a migration with a short snake_case name. Do not use `wrangler d1 migrations create` or schema push.
+   ```sh
+   pnpm --filter @clientflow/db run db:generate --name=add_example
+   pnpm --filter @clientflow/db run db:check
+   ```
+2. Review the SQL for destructive operations, table rebuilds, foreign-key behavior and indexes.
+3. Commit the SQL file and the `meta/` changes together with the schema change.
+4. Apply the migration locally, run the Workers tests (they migrate an empty D1), then follow the release steps in [CLOUDFLARE.md](../CLOUDFLARE.md).
+   ```sh
+   pnpm --filter @clientflow/api run db:migrate:local
+   ```
 
-```sh
-pnpm --filter @clientflow/db run db:generate --name=baseline_identity
-pnpm --filter @clientflow/db run db:check
-```
+Applied migrations are immutable: never edit, rename, reorder or delete them. Fix mistakes with a new forward migration.
 
-Commit the generated numbered SQL file and `meta/` changes together with the schema change. Review
-the SQL for destructive operations, table rebuilds, foreign-key behavior, indexes, and accidental
-data changes before applying it. Generate migrations with Drizzle Kit rather than
-`wrangler d1 migrations create`, and do not use schema push against shared environments; both would
-bypass the committed Drizzle history.
+Migrations `0008` onward were written by hand, without Drizzle journal entries. `0014` rebuilds `activity_events` to extend a `CHECK` constraint. `0015` adds the notification listing index. `db:check` validates only the Drizzle history. For hand-written SQL, rely on the empty-D1 Workers tests and `db:migrations:list:*`.
 
-An applied migration is immutable. Never edit, rename, reorder, or delete it. Correct a deployed
-schema with a new forward migration. Reserve custom migrations for changes that Drizzle cannot
-express, generate them through Drizzle Kit so metadata stays ordered, and document the handwritten
-SQL in the change that introduces it.
+## Seed
 
-Historical migrations `0008` onward are Wrangler-applied SQL without matching Drizzle journal
-entries. In particular, `0014_owner_discovery_audit.sql` rebuilds the activity event table to
-extend a SQLite `CHECK` constraint and adds collection indexes. `db:check` only validates the
-recorded Drizzle history; it does not prove these later files apply. Run the full empty-D1 Worker
-migration test and `wrangler d1 migrations list` for each target before promoting them. Do not
-regenerate or rewrite already-applied files to repair the journal retrospectively.
-
-## Application
-
-The `DB` binding lives only in `apps/api/wrangler.jsonc`, with `migrations_dir` set to
-`../../migrations`. The named `local` environment uses an isolated local D1 database. The default
-environment binds production D1. Use these root-runnable commands:
-
-```sh
-# Local development database
-pnpm --filter @clientflow/api run db:migrations:list:local
-pnpm --filter @clientflow/api run db:migrate:local
-
-# Production database; the default Worker environment is production
-pnpm --filter @clientflow/api run db:migrations:list:production
-pnpm --filter @clientflow/api run db:migrate:production
-```
-
-Wrangler applies pending files in numeric order and records successful applications in its D1
-migration table. Apply to a disposable empty local database first, then production. Do not apply
-production migrations until the release gate in `CLOUDFLARE.md` is complete.
-
-## Synthetic seed
-
-`packages/db/seeds/baseline.sql` contains only fixed UUIDs, `.test` email addresses and deterministic
-timestamps. It upserts the same owner, freelancer, workspace and memberships on every run without
-deleting unrelated records. It is safe to apply repeatedly to local development only:
+`packages/db/seeds/baseline.sql` upserts fixed, synthetic `.test` identities. It is idempotent and meant for local use only:
 
 ```sh
 pnpm --filter @clientflow/api run db:seed:local
 ```
 
-There is intentionally no production seed command. Never put customer data, exports, proposal
-tokens or production identifiers in this fixture.
+There is no production seed. Never add customer data, exports or tokens to it.
 
-## Atomic-write policy
+## Atomic writes
 
-D1 runs in auto-commit mode. When relational writes must all succeed or all fail, pass prepared
-statements to `D1Database.batch()`. A failed statement rejects and rolls back the whole batch;
-application code must not issue `BEGIN`, `COMMIT` or `ROLLBACK` statements.
+D1 auto-commits every statement. Never issue `BEGIN`, `COMMIT` or `ROLLBACK`. When related writes must succeed or fail together, pass them to `D1Database.batch()`: any failing statement rolls back the whole batch.
 
 For conditional state changes:
 
-1. Guard the authoritative update with the expected state or version in its `WHERE` clause.
-2. Guard every dependent insert/update in the same batch with the same winning condition.
-3. Require `result.meta.changes === 1` for the authoritative statement; zero means conflict.
-4. Use unique constraints for idempotency and competing creates. Map constraint failures to a
-   conflict rather than retrying blindly.
-5. Retry overload/transient failures only when the operation is idempotent. Never retry an
-   unguarded write whose outcome is unknown.
+1. **Guard the authoritative `UPDATE`** with the expected state in its `WHERE` clause.
+2. **Guard dependent statements with the same condition.** In practice, use `WHERE EXISTS` on the winning state or on a `last_transition_id` fence.
+3. **Treat zero changes as a conflict.** Require `meta.changes === 1` on the authoritative statement.
+4. **Use unique constraints for idempotency.** Map violations to `409` (see `conflictOnDuplicate` in `apps/api/src/lib/errors.ts`).
+5. **Retry only idempotent operations.**
 
-`apps/api/src/lib/d1-atomic-writes.worker.test.ts` is the executable proof: it covers successful
-related writes, relational rollback, uniqueness under concurrent requests and guarded single-winner
-updates in the Workers runtime.
+`apps/api/src/lib/d1-atomic-writes.worker.test.ts` demonstrates these rules.
 
-## Baseline ownership model
-
-`users` are authenticated identities. `workspaces.owner_user_id` names the workspace's canonical
-owner, while `workspace_members` records internal access as `OWNER` or `FREELANCER`. Trusted owner
-provisioning creates the user, workspace and matching `OWNER` membership through the package-owned
-`owner:provision` command. It uses one guarded D1 batch, refuses a second workspace and never accepts
-a caller-selected role.
-
-`magic_link_tokens` stores only HMAC-SHA-256 token derivatives, purpose, expiry, revocation and the
-one-time consumption/session fence. `auth_sessions` stores only hashed bearer values with expiry and
-revocation. Both tables cascade when their user identity is deleted; no raw token belongs in D1.
-
-All future customer-bearing records must resolve to a workspace directly or through a constrained
-parent:
+## Tenancy model
 
 ```text
-user
-  -> owned workspace / workspace membership
-    -> inquiry or client
-      -> project
-        -> milestone, comment, file, activity
+user -> workspace (owner / membership) -> inquiry | client -> project -> milestone, comment, file, activity
 ```
 
-The membership table uses `(workspace_id, user_id)` as its primary key. Deleting a workspace or a
-non-owning user removes its memberships, while deleting a user who still owns a workspace is
-restricted.
+- **Workspaces and roles:** every customer record resolves to a workspace. `workspace_members` records `OWNER` and `FREELANCER` roles. Deleting a user who still owns a workspace is restricted.
+- **Auth tokens:** `magic_link_tokens` and `auth_sessions` store only HMAC-SHA-256 hashes of their tokens, never the raw values.
+- **Proposals:** a lead has at most one live (`SENT`) proposal. Sending a revision revokes its siblings, and acceptance converts the lead only while it is `PROPOSAL_SENT`.

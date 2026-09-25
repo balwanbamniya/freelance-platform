@@ -6,7 +6,7 @@ export type InputProps = ComponentPropsWithRef<"input">;
 export const Input = forwardRef<HTMLInputElement, InputProps>(({ className, ...props }, ref) => (
   <input
     className={cn(
-      "min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm outline-none placeholder:text-slate-500 focus-visible:border-focus focus-visible:ring-2 focus-visible:ring-blue-200 disabled:cursor-not-allowed disabled:opacity-50",
+      "min-h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     ref={ref}

@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
+import { runAfterResponse } from "../lib/background";
 import { databaseBinding } from "../lib/bindings";
 import { PayloadTooLarge, RateLimited, ValidationError } from "../lib/errors";
 import { createConfiguredEmailService } from "../services/email.service";
@@ -92,19 +93,21 @@ export function createInquiryRoutes(dependencies: InquiryRouteDependencies = {})
         ...(dependencies.now ? { now: dependencies.now() } : {}),
       });
 
-      await emitWorkflowNotifications({
-        audience: "OWNER",
-        database,
-        emailService: createConfiguredEmailService(context.env, database),
-        eventId: created.inquiryId,
-        resourceUrl: new URL(
-          `/admin/leads/${created.inquiryId}`,
-          context.env.CLIENT_APP_ORIGIN,
-        ).toString(),
-        template: "INQUIRY_CREATED",
-        workspaceId: created.workspaceId,
-        ...(dependencies.now ? { now: dependencies.now() } : {}),
-      });
+      await runAfterResponse(context, () =>
+        emitWorkflowNotifications({
+          audience: "OWNER",
+          database,
+          emailService: createConfiguredEmailService(context.env, database),
+          eventId: created.inquiryId,
+          resourceUrl: new URL(
+            `/admin/leads/${created.inquiryId}`,
+            context.env.CLIENT_APP_ORIGIN,
+          ).toString(),
+          template: "INQUIRY_CREATED",
+          workspaceId: created.workspaceId,
+          ...(dependencies.now ? { now: dependencies.now() } : {}),
+        }),
+      );
 
       return context.json(acceptedResponse, 201);
     },

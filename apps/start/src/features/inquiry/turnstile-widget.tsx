@@ -45,37 +45,46 @@ function siteKey() {
   return configured;
 }
 
+let pendingLoad: Promise<void> | undefined;
+
+/**
+ * Loads the Turnstile script once for every widget on the page. A failed load removes the
+ * script and clears the shared promise so the next widget retries instead of waiting on
+ * events that already fired.
+ */
 function loadTurnstile() {
   if (window.turnstile) {
     return Promise.resolve();
   }
 
-  return new Promise<void>((resolve, reject) => {
-    const existing = document.getElementById(scriptId) as HTMLScriptElement | null;
-    const script = existing ?? document.createElement("script");
-
-    const loaded = () =>
-      window.turnstile ? resolve() : reject(new Error("Turnstile unavailable"));
-    script.addEventListener("load", loaded, { once: true });
-    script.addEventListener("error", () => reject(new Error("Turnstile failed to load")), {
-      once: true,
-    });
-
-    if (!existing) {
-      script.async = true;
-      script.defer = true;
-      script.id = scriptId;
-      script.src = scriptUrl;
-      document.head.appendChild(script);
-    }
+  pendingLoad ??= new Promise<void>((resolve, reject) => {
+    document.getElementById(scriptId)?.remove();
+    const script = document.createElement("script");
+    const fail = (message: string) => {
+      script.remove();
+      pendingLoad = undefined;
+      reject(new Error(message));
+    };
+    script.addEventListener(
+      "load",
+      () => (window.turnstile ? resolve() : fail("Turnstile unavailable")),
+      { once: true },
+    );
+    script.addEventListener("error", () => fail("Turnstile failed to load"), { once: true });
+    script.async = true;
+    script.defer = true;
+    script.id = scriptId;
+    script.src = scriptUrl;
+    document.head.appendChild(script);
   });
+  return pendingLoad;
 }
 
 export function TurnstileWidget({
   action = "inquiry_submit",
   onToken,
   resetSignal,
-  theme = "light",
+  theme = "auto",
 }: InquiryVerificationProps) {
   const container = useRef<HTMLDivElement>(null);
   const widgetId = useRef<TurnstileWidgetId | undefined>(undefined);
@@ -139,7 +148,7 @@ export function TurnstileWidget({
   return (
     <div className="space-y-2">
       <div ref={container} />
-      <p aria-live="polite" className="text-sm text-slate-600">
+      <p aria-live="polite" className="text-sm text-muted-foreground">
         {status}
       </p>
     </div>

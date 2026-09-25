@@ -8,17 +8,31 @@ import { acceptProposal, declineProposal, getPublicProposal, requestChanges } fr
 function ActionError({ error }: { error: Error | null }) {
   if (!error) return null;
   return (
-    <p className="text-sm font-medium text-red-700" role="alert">
+    <p className="text-sm font-medium text-destructive" role="alert">
       {error.message}
     </p>
   );
 }
 
 function Money({ amountMinor, currency }: { amountMinor: number; currency: string }) {
+  const format = new Intl.NumberFormat(undefined, { style: "currency", currency });
+  // Minor units follow the currency's own precision (JPY has 0 decimals, KWD has 3).
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
   return (
-    <p className="text-xl font-semibold text-slate-950">
-      {new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amountMinor / 100)}
+    <p className="text-xl font-semibold text-foreground">
+      {format.format(amountMinor / 10 ** digits)}
     </p>
+  );
+}
+
+function Outcome({ title, message }: { title: string; message: string }) {
+  return (
+    <section className="max-w-2xl space-y-3 py-10">
+      <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">{title}</h1>
+      <p className="text-lg leading-8 text-muted-foreground" role="status">
+        {message}
+      </p>
+    </section>
   );
 }
 export function ProposalPage() {
@@ -27,6 +41,8 @@ export function ProposalPage() {
     queryKey: ["public-proposal", token],
     queryFn: () => getPublicProposal(token),
     enabled: Boolean(token),
+    // An accepted proposal reads as unavailable afterwards; never refetch it behind the user.
+    refetchOnWindowFocus: false,
   });
   const [note, setNote] = useState("");
   const [changesTurnstileToken, setChangesTurnstileToken] = useState<string>();
@@ -64,115 +80,109 @@ export function ProposalPage() {
         </div>
       </div>
     );
+  if (accept.isSuccess)
+    return (
+      <Outcome
+        title="Proposal accepted"
+        message={
+          accept.data.onboarding.state === "SENT"
+            ? "Your project is ready. Check your email to sign in to your project."
+            : "Your project is ready. We could not send your sign-in email yet; the project owner will follow up with access."
+        }
+      />
+    );
   if (proposal.isError || proposal.data.state === "UNAVAILABLE")
     return (
-      <section className="max-w-2xl space-y-3 py-10">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-          Proposal unavailable
-        </h1>
-        <p className="text-lg leading-8 text-slate-700">
-          This proposal is unavailable or has been replaced.
-        </p>
-      </section>
+      <Outcome
+        title="Proposal unavailable"
+        message="This proposal is unavailable or has been replaced."
+      />
     );
   if (proposal.data.state !== "ACTIVE") {
-    const copy =
+    const [title, message] =
       proposal.data.state === "EXPIRED"
         ? ["Proposal expired", "This proposal is no longer available for review."]
         : proposal.data.state === "CHANGES_REQUESTED"
           ? ["Changes requested", "Your request has been sent to the project owner."]
           : ["Proposal declined", "Your response has been recorded."];
-    return (
-      <section className="max-w-2xl space-y-3 py-10">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">{copy[0]}</h1>
-        <p className="text-lg leading-8 text-slate-700">{copy[1]}</p>
-      </section>
-    );
+    return <Outcome title={title} message={message} />;
   }
   const active = proposal.data;
   const valid = Boolean(changesTurnstileToken && note.trim());
   return (
     <section className="max-w-2xl space-y-8 py-8">
       <div className="space-y-3">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
           {active.title}
         </h1>
-        <p className="text-lg leading-8 text-slate-700">{active.scope}</p>
+        <p className="text-lg leading-8 text-muted-foreground">{active.scope}</p>
         <Money amountMinor={active.amountMinor} currency={active.currency} />
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted-foreground">
           Valid until {new Date(active.validUntil).toLocaleDateString()}
         </p>
       </div>
-      <div className="space-y-2 border-t border-slate-200 pt-6">
-        <h2 className="text-lg font-semibold text-slate-950">Deliverables</h2>
-        <ul className="list-disc space-y-1 pl-5 text-slate-700">
+      <div className="space-y-2 border-t border-border pt-6">
+        <h2 className="text-lg font-semibold text-foreground">Deliverables</h2>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
           {active.deliverables.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       </div>
-      <div className="space-y-2 border-t border-slate-200 pt-6">
-        <h2 className="text-lg font-semibold text-slate-950">Assumptions</h2>
-        <ul className="list-disc space-y-1 pl-5 text-slate-700">
+      <div className="space-y-2 border-t border-border pt-6">
+        <h2 className="text-lg font-semibold text-foreground">Assumptions</h2>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
           {active.assumptions.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       </div>
-      <div className="space-y-2 border-t border-slate-200 pt-6">
-        <h2 className="text-lg font-semibold text-slate-950">Proposed milestones</h2>
-        <ol className="list-decimal space-y-1 pl-5 text-slate-700">
+      <div className="space-y-2 border-t border-border pt-6">
+        <h2 className="text-lg font-semibold text-foreground">Proposed milestones</h2>
+        <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
           {active.milestones.map((item) => (
             <li key={item.position}>
-              <strong className="text-slate-950">{item.title}</strong>
+              <strong className="text-foreground">{item.title}</strong>
               {item.description ? ` — ${item.description}` : ""}
             </li>
           ))}
         </ol>
       </div>
-      <div className="space-y-2 border-t border-slate-200 pt-6">
-        <h2 className="text-lg font-semibold text-slate-950">Terms</h2>
-        <div className="space-y-3 text-slate-700">
+      <div className="space-y-2 border-t border-border pt-6">
+        <h2 className="text-lg font-semibold text-foreground">Terms</h2>
+        <div className="space-y-3 text-muted-foreground">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Revisions</h3>
+            <h3 className="text-sm font-semibold text-foreground">Revisions</h3>
             <p>{active.revisionTerms}</p>
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Support</h3>
+            <h3 className="text-sm font-semibold text-foreground">Support</h3>
             <p>{active.supportTerms}</p>
           </div>
         </div>
       </div>
-      <div className="space-y-3 border-t border-slate-200 pt-6">
-        <h2 className="text-lg font-semibold text-slate-950">Acceptance</h2>
-        {accept.isSuccess ? (
-          <p className="text-slate-700" role="status">
-            Your proposal is accepted. Check your email to sign in to your project.
-          </p>
-        ) : (
-          <>
-            <p className="text-slate-700">
-              Accepting creates your project and sends a secure sign-in link.
-            </p>
-            <TurnstileWidget
-              action="proposal_accept"
-              onToken={setAcceptTurnstileToken}
-              resetSignal={acceptReset}
-            />
-            <Button
-              disabled={!acceptTurnstileToken || accept.isPending}
-              onClick={() => accept.mutate()}
-            >
-              {accept.isPending ? "Accepting…" : "Accept proposal"}
-            </Button>
-            <ActionError error={accept.error} />
-          </>
-        )}
+      <div className="space-y-3 border-t border-border pt-6">
+        <h2 className="text-lg font-semibold text-foreground">Acceptance</h2>
+        <p className="text-muted-foreground">
+          Accepting creates your project and sends a secure sign-in link.
+        </p>
+        <TurnstileWidget
+          action="proposal_accept"
+          onToken={setAcceptTurnstileToken}
+          resetSignal={acceptReset}
+        />
+        <Button
+          disabled={!acceptTurnstileToken || accept.isPending}
+          onClick={() => accept.mutate()}
+        >
+          {accept.isPending ? "Accepting…" : "Accept proposal"}
+        </Button>
+        <ActionError error={accept.error} />
       </div>
-      <div className="space-y-3 border-t border-slate-200 pt-6">
-        <h2 className="text-lg font-semibold text-slate-950">Request changes</h2>
+      <div className="space-y-3 border-t border-border pt-6">
+        <h2 className="text-lg font-semibold text-foreground">Request changes</h2>
         <div className="space-y-1">
-          <label className="block text-sm font-medium text-slate-900" htmlFor="proposal-note">
+          <label className="block text-sm font-medium text-foreground" htmlFor="proposal-note">
             What should change?
           </label>
           <Textarea
@@ -191,7 +201,7 @@ export function ProposalPage() {
               resetSignal={changesReset}
             />
           ) : (
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Describe what should change to run the verification check.
             </p>
           )}
@@ -201,7 +211,7 @@ export function ProposalPage() {
         </Button>
         <ActionError error={changes.error} />
       </div>
-      <div className="space-y-3 border-t border-slate-200 pt-6">
+      <div className="space-y-3 border-t border-border pt-6">
         {declineReady ? (
           <>
             <TurnstileWidget

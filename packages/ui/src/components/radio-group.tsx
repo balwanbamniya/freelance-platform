@@ -10,7 +10,7 @@ export type RadioProps = Omit<ComponentPropsWithRef<"input">, "type">;
 export const Radio = forwardRef<HTMLInputElement, RadioProps>(({ className, ...props }, ref) => (
   <input
     className={cn(
-      "size-4 border-slate-300 text-slate-900 accent-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
+      "size-4 border-input text-foreground accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}
     ref={ref}

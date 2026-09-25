@@ -6,11 +6,11 @@
   "scripts": {
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
-    "test": "node fixtures/prepare-local-phase2.ts && playwright test",
-    "test:local": "node fixtures/prepare-local-phase2.ts && playwright test"
+    "test": "node fixtures/prepare-local.ts && playwright test",
+    "test:local": "pnpm run test"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
+    "@axe-core/playwright": "4.13.0",
     "@clientflow/config": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:"

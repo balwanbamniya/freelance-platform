@@ -27,7 +27,14 @@ function createErrorResponse(context: Context<AppEnv>, error: unknown) {
   const appError = toAppError(error);
   const safeError = appError.isPublic ? appError : new InternalError();
 
-  logRequestFailed(context, safeError.code, safeError.status);
+  // Unexpected failures log only the error class name, never its message or payload.
+  const cause = appError instanceof InternalError ? appError.cause : undefined;
+  logRequestFailed(
+    context,
+    safeError.code,
+    safeError.status,
+    cause instanceof Error ? cause.name : undefined,
+  );
 
   return context.json<ErrorResponse>(
     {

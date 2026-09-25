@@ -40,6 +40,7 @@ export const notificationDeliveries = sqliteTable(
       table.state,
       table.createdAt,
     ),
+    index("notification_deliveries_workspace_created_idx").on(table.workspaceId, table.createdAt),
     check(
       "notification_deliveries_state_check",
       sql`state in ('PENDING','SENDING','SENT','FAILED')`,

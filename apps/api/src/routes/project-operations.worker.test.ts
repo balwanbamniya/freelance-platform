@@ -803,3 +803,93 @@ describe("project operations", () => {
     expect(valid.status, await valid.text()).toBe(201);
   });
 });
+
+describe("project operation regressions", () => {
+  it("notifies the client on every review round, not only the first", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    await database.prepare("DELETE FROM notification_deliveries").run();
+    const milestone = await prepareReview(app, owner);
+    const changes = await app.request(
+      `/api/projects/${ids.project}/milestones/${milestone}/request-changes`,
+      request("POST", client, { content: "Please adjust the hero spacing." }),
+      env,
+    );
+    expect(changes.status, await changes.text()).toBe(200);
+    const ready = await app.request(
+      `/api/admin/projects/${ids.project}/milestones/${milestone}/ready`,
+      request("POST", owner, { workspaceId: ids.workspace }),
+      env,
+    );
+    expect(ready.status, await ready.text()).toBe(200);
+    expect(
+      await database
+        .prepare(
+          "SELECT count(*) count FROM notification_deliveries WHERE template='MILESTONE_READY'",
+        )
+        .first<{ count: number }>(),
+    ).toEqual({ count: 2 });
+  });
+
+  it("returns the newest 100 comments in chronological order", async () => {
+    const app = createApp();
+    const client = await cookie(ids.user);
+    await database.batch(
+      Array.from({ length: 105 }, (_, index) =>
+        database
+          .prepare(
+            "INSERT INTO comments (id,project_id,author_user_id,kind,content,created_at,updated_at) VALUES (?,?,?,'GENERAL',?,?,?)",
+          )
+          .bind(crypto.randomUUID(), ids.project, ids.user, `Comment ${index}`, index, index),
+      ),
+    );
+    const response = await app.request(
+      `/api/projects/${ids.project}/comments`,
+      request("GET", client),
+      env,
+    );
+    const comments = await response.json<{ content: string }[]>();
+    expect(comments).toHaveLength(100);
+    expect(comments[0]?.content).toBe("Comment 5");
+    expect(comments.at(-1)?.content).toBe("Comment 104");
+  });
+
+  it("rejects malformed change requests, duplicate client emails, and draft-project milestone moves", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    const malformed = await app.request(
+      `/api/projects/${ids.project}/milestones/${ids.milestone}/request-changes`,
+      {
+        method: "POST",
+        headers: { Origin: origin, Cookie: client, "Content-Type": "application/json" },
+        body: "{not json",
+      },
+      env,
+    );
+    expect(malformed.status).toBe(400);
+    const duplicate = await app.request(
+      "/api/admin/clients",
+      request("POST", owner, {
+        workspaceId: ids.workspace,
+        name: "Duplicate",
+        primaryEmail: "client@example.test",
+      }),
+      env,
+    );
+    expect(duplicate.status).toBe(409);
+    await database
+      .prepare(
+        "INSERT INTO milestones (id,project_id,title,position,status) VALUES (?,?,'Draft',0,'PLANNED')",
+      )
+      .bind(ids.milestone, ids.project)
+      .run();
+    const start = await app.request(
+      `/api/admin/projects/${ids.project}/milestones/${ids.milestone}/start`,
+      request("POST", owner, { workspaceId: ids.workspace }),
+      env,
+    );
+    expect(start.status).toBe(409);
+  });
+});

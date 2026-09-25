@@ -1,3 +1,4 @@
+import { ThemeProvider } from "@clientflow/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -33,20 +34,22 @@ function renderApp(initialEntry: string) {
   });
 
   return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route Component={AppShell}>
-            <Route index Component={HomePage} />
-            <Route path="login" Component={LoginPage} />
-            <Route path="account" Component={AccountPage} />
-            <Route path="dashboard" element={<h1>Dashboard</h1>} />
-            <Route path="auth/verify" Component={VerifyPage} />
-            <Route path="*" Component={NotFoundPage} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route Component={AppShell}>
+              <Route index Component={HomePage} />
+              <Route path="login" Component={LoginPage} />
+              <Route path="account" Component={AccountPage} />
+              <Route path="dashboard" element={<h1>Dashboard</h1>} />
+              <Route path="auth/verify" Component={VerifyPage} />
+              <Route path="*" Component={NotFoundPage} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 

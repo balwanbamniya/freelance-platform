@@ -31,7 +31,7 @@ export function Avatar({ alt, className, fallback, src, ...props }: AvatarProps)
     <span
       aria-label={alt}
       className={cn(
-        "inline-flex size-10 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-700",
+        "inline-flex size-10 items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground",
         className,
       )}
       role="img"

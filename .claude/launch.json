@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "api",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@clientflow/api", "dev"],
+      "port": 8787
+    },
+    {
       "name": "start",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@clientflow/start", "dev"],

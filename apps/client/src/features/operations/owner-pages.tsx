@@ -17,7 +17,8 @@ import {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { useSession } from "../auth/auth-query";
+import { dateInput, dateValue, ErrorMessage, optional } from "../../lib/form";
+import { useWorkspaceId } from "../auth/auth-query";
 import { ClientAccessForm } from "../client-access/client-access-form";
 import { OwnerFilesPanel } from "../files/project-files";
 import { OwnerGuard } from "../leads/owner-guard";
@@ -46,27 +47,8 @@ import {
   updateOwnerProject,
 } from "./owner-api";
 
-function useWorkspace() {
-  const session = useSession();
-  return session.data?.authenticated ? (session.data.workspaces[0]?.id ?? "") : "";
-}
-function optional(value: FormDataEntryValue | null) {
-  const normalized = String(value ?? "").trim();
-  return normalized || undefined;
-}
-function dateValue(value: FormDataEntryValue | null) {
-  const normalized = optional(value);
-  return normalized ? new Date(`${normalized}T00:00:00Z`).getTime() : undefined;
-}
-function dateInput(value: number | null) {
-  return value ? new Date(value).toISOString().slice(0, 10) : "";
-}
-function ErrorMessage({ error }: { error: Error | null }) {
-  return error ? <p role="alert">{error.message}</p> : null;
-}
-
 function Clients() {
-  const workspaceId = useWorkspace();
+  const workspaceId = useWorkspaceId();
   const controls = useCollectionControls();
   const queryClient = useQueryClient();
   const clients = useQuery({
@@ -220,7 +202,7 @@ function ClientPicker({ workspaceId }: { workspaceId: string }) {
 }
 
 function Projects() {
-  const workspaceId = useWorkspace();
+  const workspaceId = useWorkspaceId();
   const controls = useCollectionControls();
   const [pickerVersion, setPickerVersion] = useState(0);
   const queryClient = useQueryClient();
@@ -336,7 +318,10 @@ function MilestoneEditor({
 }) {
   const queryClient = useQueryClient();
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ownerKeys.project(workspaceId, projectId) }),
+      queryClient.invalidateQueries({ queryKey: ownerKeys.summary(workspaceId) }),
+    ]);
   const update = useMutation({
     mutationFn: (form: HTMLFormElement) => {
       const data = new FormData(form);
@@ -541,7 +526,7 @@ function OwnerFeedback({ projectId, workspaceId }: { projectId: string; workspac
 
 function ProjectDetail() {
   const { projectId = "" } = useParams();
-  const workspaceId = useWorkspace();
+  const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const project = useQuery({
     queryKey: ownerKeys.project(workspaceId, projectId),
@@ -736,7 +721,7 @@ export function OwnerProjectDetailPage() {
 
 function ClientDetail() {
   const { clientId = "" } = useParams();
-  const workspaceId = useWorkspace();
+  const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
   const client = useQuery({
     queryKey: ownerKeys.client(workspaceId, clientId),

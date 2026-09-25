@@ -62,14 +62,20 @@ export function requirementsForProjectType(projectType: ProjectType) {
   return requirementsByProjectType[projectType];
 }
 
+const unique = (items: readonly string[]) => new Set(items).size === items.length;
+
 export const inquirySubmission = z
   .object({
     projectType: z.enum(projectTypes),
     requirements: z
       .array(z.enum(inquiryRequirements))
       .min(1, "Choose at least one requirement.")
-      .max(6, "Choose no more than six requirements."),
-    integrations: z.array(z.enum(integrationOptions)).max(6),
+      .max(6, "Choose no more than six requirements.")
+      .refine(unique, "Choose each requirement once."),
+    integrations: z
+      .array(z.enum(integrationOptions))
+      .max(6)
+      .refine(unique, "Choose each integration once."),
     designReadiness: z.enum(designReadinessOptions),
     requiresAuthentication: z.boolean(),
     requiresPayments: z.boolean(),

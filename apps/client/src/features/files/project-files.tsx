@@ -1,6 +1,6 @@
 import { Button, EmptyState, Input, Progress } from "@clientflow/ui";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { apiBaseUrl } from "../../lib/api-client";
 import { useSession } from "../auth/auth-query";
@@ -20,6 +20,26 @@ function bytes(size: number) {
   return `${(size / 1024 / 1024).toFixed(size >= 1024 * 1024 ? 1 : 2)} MiB`;
 }
 
+// Browsers leave File.type empty for some office formats (commonly on Linux).
+const contentTypesByExtension: Record<string, string> = {
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  pdf: "application/pdf",
+  png: "image/png",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  webp: "image/webp",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+function fileContentType(file: File) {
+  return file.type || contentTypesByExtension[file.name.split(".").pop()?.toLowerCase() ?? ""];
+}
+
 async function download(url: string, filename: string) {
   const response = await fetch(url, { credentials: "include" });
   if (!response.ok) throw new Error("Unable to download this file. Access may have changed.");
@@ -27,20 +47,24 @@ async function download(url: string, filename: string) {
   const link = document.createElement("a");
   link.href = href;
   link.download = filename;
+  // Firefox and Safari ignore clicks on detached anchors and cancel revoked blob downloads.
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(href);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
 function upload(
   url: string,
   file: File,
+  contentType: string,
   onProgress: (value: number) => void,
   signal: XMLHttpRequest,
 ) {
   return new Promise<void>((resolve, reject) => {
     signal.open("POST", url);
     signal.withCredentials = true;
-    signal.setRequestHeader("Content-Type", file.type);
+    signal.setRequestHeader("Content-Type", contentType);
     signal.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
     };
@@ -76,6 +100,8 @@ function FileBrowser({
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [inputKey, setInputKey] = useState(0);
+  useEffect(() => () => request.current?.abort(), []);
   const files = useInfiniteQuery({
     queryKey: filesKey,
     queryFn: ({ pageParam }) => list(pageParam),
@@ -87,14 +113,20 @@ function FileBrowser({
       setError("Choose a file to upload.");
       return;
     }
+    const contentType = fileContentType(file);
+    if (!contentType) {
+      setError("This file type is not supported. Upload a PDF, image, or Office document.");
+      return;
+    }
     setError(null);
     setSuccess(null);
     setProgress(0);
     const next = new XMLHttpRequest();
     request.current = next;
     try {
-      await upload(uploadUrl(file, milestoneId || undefined), file, setProgress, next);
+      await upload(uploadUrl(file, milestoneId || undefined), file, contentType, setProgress, next);
       setFile(null);
+      setInputKey((key) => key + 1);
       setMilestoneId("");
       setProgress(null);
       setSuccess("File uploaded.");
@@ -125,6 +157,7 @@ function FileBrowser({
       >
         <label htmlFor="project-file">Choose a file</label>
         <Input
+          key={inputKey}
           id="project-file"
           accept="application/pdf,image/gif,image/jpeg,image/png,image/webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
           onChange={(event) => {

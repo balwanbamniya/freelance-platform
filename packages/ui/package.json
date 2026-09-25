@@ -11,10 +11,8 @@
     "react-dom": "^19.2.8"
   },
   "dependencies": {
-    "@radix-ui/react-alert-dialog": "catalog:",
     "@radix-ui/react-dialog": "catalog:",
     "@radix-ui/react-separator": "catalog:",
-    "@radix-ui/react-tabs": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "tailwind-merge": "catalog:"

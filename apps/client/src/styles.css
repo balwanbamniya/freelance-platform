@@ -3,22 +3,9 @@
 @source "../../../packages/ui/src";
 
 :root {
-  --color-bg: #111827;
-  --color-fg: #f4f7ff;
-  --color-surface: #1e293b;
-  --color-surface-muted: #0f172a;
-  --color-border: #334155;
-  --color-border-muted: #475569;
-  --color-muted-foreground: #cbd5e1;
-  --color-accent: #2563eb;
-  --color-accent-foreground: #ffffff;
-  --color-accent-subtle: #93c5fd;
-  --color-link: #bfdbfe;
-  --color-danger: #fecaca;
-
-  color: var(--color-fg);
-  background: var(--color-bg);
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: var(--color-foreground);
+  background: var(--color-background);
+  font-family: var(--font-sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -29,14 +16,20 @@ body {
   min-height: 100vh;
 }
 
+h1,
+h2 {
+  font-family: var(--font-serif);
+  letter-spacing: -0.01em;
+}
+
 .skip-link {
   position: absolute;
   top: -3rem;
   left: 1rem;
   z-index: 50;
-  border-radius: 0.5rem;
-  background: var(--color-accent);
-  color: var(--color-accent-foreground);
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
   padding: 0.6rem 1rem;
   font-weight: 600;
   text-decoration: none;
@@ -53,9 +46,9 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 1.5rem;
+  padding: 0.85rem 1.5rem;
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-card);
 }
 
 .app-header > a {
@@ -67,86 +60,100 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1.25rem;
+  gap: 1.5rem;
 }
 
 .main-nav-link {
   color: var(--color-muted-foreground);
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-decoration: none;
+  border-bottom: 2px solid transparent;
+  padding-block: 0.15rem;
 }
 
 .main-nav-link:hover {
-  color: var(--color-fg);
+  color: var(--color-foreground);
 }
 
 .main-nav-link-active {
-  color: var(--color-fg);
-  text-decoration: underline;
-  text-underline-offset: 0.25rem;
+  color: var(--color-foreground);
+  border-bottom-color: var(--color-primary);
 }
 
 main {
   box-sizing: border-box;
-  margin: 2.5rem auto 3rem;
-  padding: 2rem;
-  border: 1px solid var(--color-border);
-  border-radius: 1rem;
-  background: var(--color-surface);
-  box-shadow: 0 1rem 3rem rgb(0 0 0 / 25%);
+  margin: 2rem auto 3rem;
+  padding: 0;
 }
 
 main.content-narrow {
-  width: min(44rem, calc(100% - 2rem));
+  width: min(38rem, calc(100% - 2rem));
 }
 
 main.content-wide {
-  width: min(72rem, calc(100% - 2rem));
+  width: min(76rem, calc(100% - 2rem));
 }
 
 h1 {
   margin-block: 0.5rem;
+  font-weight: 600;
 }
 
 .admin-stack {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.5rem;
 }
 .admin-stack h1,
 .admin-stack h2,
 .admin-stack p {
   margin-block: 0.35rem;
 }
+
 .primary-link {
   justify-self: start;
-  border-radius: 0.5rem;
-  background: var(--color-accent);
-  color: var(--color-accent-foreground);
-  padding: 0.7rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  padding: 0.6rem 1rem;
   text-decoration: none;
-  font-weight: 700;
+  font-weight: 600;
+  font-size: 0.9rem;
 }
+
 .lead-list,
 .activity-list {
   display: grid;
-  gap: 0.75rem;
+  gap: 0;
   padding: 0;
   list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 .lead-list a,
 .detail-card {
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.75rem;
-  background: var(--color-surface-muted);
-  padding: 1rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-card);
+  padding: 0.9rem 1.1rem;
+}
+.lead-list a:last-child {
+  border-bottom: none;
 }
 .lead-list a {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.3rem;
   color: inherit;
   text-decoration: none;
+  transition: background-color 0.12s ease;
 }
+.lead-list a:hover {
+  background: var(--color-muted);
+}
+
 .project-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -157,20 +164,20 @@ h1 {
 
 .project-tab {
   border-bottom: 2px solid transparent;
-  padding: 0.5rem 0.75rem;
+  padding: 0.6rem 0.8rem;
   color: var(--color-muted-foreground);
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-decoration: none;
 }
 
 .project-tab:hover {
-  color: var(--color-fg);
+  color: var(--color-foreground);
 }
 
 .project-tab-active {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-fg);
+  border-bottom-color: var(--color-primary);
+  color: var(--color-foreground);
 }
 
 .pagination,
@@ -182,16 +189,19 @@ h1 {
 .detail-card {
   display: grid;
   gap: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 .detail-card dl {
   display: grid;
-  grid-template-columns: minmax(7rem, auto) 1fr;
-  gap: 0.5rem 1rem;
+  grid-template-columns: minmax(8rem, auto) 1fr;
+  gap: 0.55rem 1rem;
   margin: 0;
 }
 .detail-card dt {
-  color: var(--color-accent-subtle);
-  font-weight: 700;
+  color: var(--color-muted-foreground);
+  font-weight: 600;
+  font-size: 0.875rem;
 }
 .detail-card dd {
   margin: 0;
@@ -209,6 +219,7 @@ h1 {
 .auth-card {
   display: grid;
   gap: 1rem;
+  max-width: 24rem;
 }
 
 .auth-card p,
@@ -223,28 +234,22 @@ h1 {
 }
 
 .auth-card label {
-  font-weight: 600;
-}
-
-.eyebrow {
-  color: var(--color-accent-subtle);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 500;
+  font-size: 0.9rem;
 }
 
 .notice {
   display: grid;
   gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--color-border-muted);
-  border-radius: 0.75rem;
-  background: var(--color-surface-muted);
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
 }
 
 .form-error {
-  color: var(--color-danger);
+  color: var(--color-destructive);
+  font-size: 0.9rem;
 }
 
 .auth-card a {
@@ -253,8 +258,7 @@ h1 {
 
 @media (max-width: 40rem) {
   main {
-    margin-top: 2rem;
-    padding: 1.25rem;
+    margin-top: 1.5rem;
   }
 
   table.responsive-table,
@@ -276,11 +280,8 @@ h1 {
   table.responsive-table tr {
     margin-bottom: 0.75rem;
     padding: 0.75rem 1rem;
-    border-bottom: none;
-  }
-
-  table.responsive-table tr:not(:last-child) {
-    border-bottom: 1px solid var(--color-border);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
   }
 
   table.responsive-table td {

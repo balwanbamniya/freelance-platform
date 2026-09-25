@@ -8,6 +8,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
+import { runAfterResponse } from "../lib/background";
 import { databaseBinding } from "../lib/bindings";
 import { PayloadTooLarge, RateLimited, ValidationError } from "../lib/errors";
 import { authSecret } from "../middleware/session-auth";
@@ -101,6 +102,7 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
           now: now(),
           token,
         });
+        // The conversion is committed; an onboarding failure must not turn it into a 500.
         const onboarding = await deliverProposalAcceptanceOnboarding({
           clientOrigin: context.env.CLIENT_APP_ORIGIN,
           database,
@@ -109,26 +111,28 @@ export function createPublicProposalRoutes(dependencies: PublicProposalRouteDepe
           now: now(),
           proposalId: result.proposalId,
           secret: authSecret(context.env),
-        });
+        }).catch(() => ({ state: "PENDING_RETRY" as const }));
         const project = await database
           .prepare("SELECT workspace_id FROM projects WHERE id=?")
           .bind(result.projectId)
           .first<{ workspace_id: string }>();
         if (project)
-          await emitWorkflowNotifications({
-            audience: "OWNER",
-            database,
-            emailService:
-              dependencies.emailService ?? createConfiguredEmailService(context.env, database),
-            eventId: result.proposalId,
-            projectId: result.projectId,
-            resourceUrl: new URL(
-              `/admin/projects/${result.projectId}`,
-              context.env.CLIENT_APP_ORIGIN,
-            ).toString(),
-            template: "PROPOSAL_ACCEPTED",
-            workspaceId: project.workspace_id,
-          });
+          await runAfterResponse(context, () =>
+            emitWorkflowNotifications({
+              audience: "OWNER",
+              database,
+              emailService:
+                dependencies.emailService ?? createConfiguredEmailService(context.env, database),
+              eventId: result.proposalId,
+              projectId: result.projectId,
+              resourceUrl: new URL(
+                `/admin/projects/${result.projectId}`,
+                context.env.CLIENT_APP_ORIGIN,
+              ).toString(),
+              template: "PROPOSAL_ACCEPTED",
+              workspaceId: project.workspace_id,
+            }),
+          );
         context.header("Cache-Control", "private, no-store");
         return context.json({ ...result, onboarding });
       },

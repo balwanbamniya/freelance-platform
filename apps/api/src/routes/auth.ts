@@ -2,6 +2,7 @@ import { magicLinkRequest, magicLinkVerification } from "@clientflow/validators"
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { generateOpaqueToken, hashAuthToken } from "../lib/auth-tokens";
+import { runAfterResponse } from "../lib/background";
 import { databaseBinding } from "../lib/bindings";
 import { RateLimited } from "../lib/errors";
 import { logEmailDeliveryFailed } from "../lib/operational-log";
@@ -49,20 +50,24 @@ export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
       }
 
       const database = databaseBinding(context.env);
-      const result = await issueMagicLink({
-        clientOrigin: clientOrigin(context.env),
-        database,
-        email: input.email,
-        emailService:
-          dependencies.emailService ?? createConfiguredEmailService(context.env, database),
-        generateToken,
-        now: now(),
-        secret,
-      });
+      const issuedAt = now();
+      // Issuing after the response keeps eligible and ineligible emails indistinguishable by timing.
+      await runAfterResponse(context, async () => {
+        const result = await issueMagicLink({
+          clientOrigin: clientOrigin(context.env),
+          database,
+          email: input.email,
+          emailService:
+            dependencies.emailService ?? createConfiguredEmailService(context.env, database),
+          generateToken,
+          now: issuedAt,
+          secret,
+        });
 
-      if (result.deliveryFailed) {
-        logEmailDeliveryFailed(context);
-      }
+        if (result.deliveryFailed) {
+          logEmailDeliveryFailed(context);
+        }
+      });
 
       return context.json(acceptedResponse, 202);
     })

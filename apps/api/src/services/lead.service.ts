@@ -1,5 +1,6 @@
 import type { LeadStatus } from "@clientflow/validators";
-import { Conflict, InternalError, NotFound, ValidationError } from "../lib/errors";
+import { decodeCursor, encodeCursor } from "../lib/cursor";
+import { Conflict, InternalError, NotFound } from "../lib/errors";
 import { serializeActivityMetadata } from "./inquiry.service";
 import {
   appendCreatedDateFilters,
@@ -62,34 +63,6 @@ function parseArray(value: string): string[] {
     if (Array.isArray(parsed) && parsed.every((entry) => typeof entry === "string")) return parsed;
   } catch {}
   throw new InternalError();
-}
-
-function encodeCursor(createdAt: number, id: string) {
-  return btoa(JSON.stringify([createdAt, id]))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-function decodeCursor(cursor: string) {
-  try {
-    const normalized = cursor.replaceAll("-", "+").replaceAll("_", "/");
-    const parsed: unknown = JSON.parse(
-      atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")),
-    );
-    if (
-      Array.isArray(parsed) &&
-      Number.isSafeInteger(parsed[0]) &&
-      typeof parsed[1] === "string" &&
-      parsed[1].length > 0
-    ) {
-      return { createdAt: parsed[0] as number, id: parsed[1] };
-    }
-  } catch {}
-  throw new ValidationError({
-    code: "INVALID_CURSOR",
-    message: "The pagination cursor is invalid.",
-  });
 }
 
 function summary(row: LeadRow) {

@@ -41,7 +41,6 @@ export function VerifyPage() {
   if (!token || verification.isError) {
     return (
       <section className="auth-card" aria-labelledby="verify-title">
-        <p className="eyebrow">Secure access</p>
         <h1 id="verify-title">This sign-in link is invalid</h1>
         <p role="alert">
           {verification.error?.message ?? "Request a new link to continue securely."}
@@ -53,7 +52,6 @@ export function VerifyPage() {
 
   return (
     <section className="auth-card" aria-labelledby="verify-title" aria-live="polite">
-      <p className="eyebrow">Secure access</p>
       <h1 id="verify-title">Signing you in…</h1>
       <p>Verifying your one-time link securely.</p>
     </section>

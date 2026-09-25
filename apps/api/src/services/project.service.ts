@@ -6,7 +6,18 @@ import type {
   ProjectCommand,
   ProjectUpdateCommand,
 } from "@clientflow/validators";
-import { Conflict, NotFound, ValidationError } from "../lib/errors";
+import { Conflict, conflictOnDuplicate, NotFound } from "../lib/errors";
+
+const duplicateClientEmail = {
+  code: "DUPLICATE_CLIENT_EMAIL",
+  message: "A client with this email already exists.",
+};
+const duplicateMilestonePosition = {
+  code: "DUPLICATE_MILESTONE_POSITION",
+  message: "Another milestone already uses this position.",
+};
+
+import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { serializeActivityMetadata } from "./inquiry.service";
 import {
   appendCreatedDateFilters,
@@ -85,28 +96,6 @@ type CommentRow = {
 const projectColumns = `projects.id, projects.workspace_id, projects.client_id, projects.name,
  projects.description, projects.status, projects.start_date, projects.target_date, projects.preview_url, projects.delivery_url,
  projects.completed_at`;
-
-function encodeCursor(createdAt: number, id: string) {
-  return btoa(JSON.stringify([createdAt, id]))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-function decodeCursor(cursor: string) {
-  try {
-    const normalized = cursor.replaceAll("-", "+").replaceAll("_", "/");
-    const value: unknown = JSON.parse(
-      atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")),
-    );
-    if (Array.isArray(value) && Number.isSafeInteger(value[0]) && typeof value[1] === "string")
-      return { createdAt: value[0] as number, id: value[1] };
-  } catch {}
-  throw new ValidationError({
-    code: "INVALID_CURSOR",
-    message: "The pagination cursor is invalid.",
-  });
-}
 
 function milestoneDto(row: MilestoneRow) {
   return {
@@ -242,7 +231,7 @@ export async function createClient(
 ) {
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
-  const results = await input.database.batch([
+  const batch = input.database.batch([
     input.database
       .prepare(
         `INSERT INTO clients (id, workspace_id, name, primary_email, company, created_at, updated_at)
@@ -266,6 +255,7 @@ export async function createClient(
         input.workspaceId,
       ),
   ]);
+  const results = await conflictOnDuplicate(batch, duplicateClientEmail);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) throw new NotFound();
   return getClient({ database: input.database, workspaceId: input.workspaceId, clientId: id });
 }
@@ -309,20 +299,23 @@ export async function updateClient(
   input: ClientUpdateCommand & { database: D1Database; clientId: string; now?: number },
 ) {
   const now = input.now ?? Date.now();
-  const result = await input.database
-    .prepare(
-      `UPDATE clients SET name = ?, primary_email = ?, company = ?, updated_at = ?
+  const result = await conflictOnDuplicate(
+    input.database
+      .prepare(
+        `UPDATE clients SET name = ?, primary_email = ?, company = ?, updated_at = ?
        WHERE id = ? AND workspace_id = ?`,
-    )
-    .bind(
-      input.name,
-      input.primaryEmail,
-      input.company ?? null,
-      now,
-      input.clientId,
-      input.workspaceId,
-    )
-    .run();
+      )
+      .bind(
+        input.name,
+        input.primaryEmail,
+        input.company ?? null,
+        now,
+        input.clientId,
+        input.workspaceId,
+      )
+      .run(),
+    duplicateClientEmail,
+  );
   if (result.meta.changes !== 1) throw new NotFound();
   return getClient(input);
 }
@@ -659,7 +652,7 @@ export async function transitionProject(input: {
     const results = await input.database.batch([
       input.database
         .prepare(
-          "UPDATE projects SET status = 'DELIVERED', last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE'",
+          "UPDATE projects SET status = 'DELIVERED', last_transition_id = ?, updated_at = ? WHERE id = ? AND workspace_id = ? AND status = 'ACTIVE' AND NOT EXISTS (SELECT 1 FROM milestones WHERE project_id = projects.id AND status <> 'APPROVED')",
         )
         .bind(transitionId, now, row.id, row.workspace_id),
       input.database
@@ -723,7 +716,7 @@ export async function createMilestone(
 ) {
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
-  const results = await input.database.batch([
+  const batch = input.database.batch([
     input.database
       .prepare(
         `INSERT INTO milestones (id, project_id, title, description, position, due_date, preview_url, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM projects WHERE id = ? AND workspace_id = ? AND status IN ('DRAFT', 'ACTIVE'))`,
@@ -759,6 +752,7 @@ export async function createMilestone(
         input.projectId,
       ),
   ]);
+  const results = await conflictOnDuplicate(batch, duplicateMilestonePosition);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
     throw new Conflict({ code: "PROJECT_LOCKED" });
   return listMilestones({ database: input.database, projectId: input.projectId });
@@ -773,24 +767,27 @@ export async function updateMilestone(
   },
 ) {
   const now = input.now ?? Date.now();
-  const result = await input.database
-    .prepare(
-      `UPDATE milestones SET title = ?, description = ?, position = ?, due_date = ?, preview_url = ?, updated_at = ?
+  const result = await conflictOnDuplicate(
+    input.database
+      .prepare(
+        `UPDATE milestones SET title = ?, description = ?, position = ?, due_date = ?, preview_url = ?, updated_at = ?
        WHERE id = ? AND project_id = ? AND status IN ('PLANNED', 'IN_PROGRESS', 'CHANGES_REQUESTED')
          AND EXISTS (SELECT 1 FROM projects WHERE projects.id = milestones.project_id AND projects.workspace_id = ?)`,
-    )
-    .bind(
-      input.title,
-      input.description ?? null,
-      input.position,
-      input.dueDate ?? null,
-      input.previewUrl ?? null,
-      now,
-      input.milestoneId,
-      input.projectId,
-      input.workspaceId,
-    )
-    .run();
+      )
+      .bind(
+        input.title,
+        input.description ?? null,
+        input.position,
+        input.dueDate ?? null,
+        input.previewUrl ?? null,
+        now,
+        input.milestoneId,
+        input.projectId,
+        input.workspaceId,
+      )
+      .run(),
+    duplicateMilestonePosition,
+  );
   if (result.meta.changes !== 1) throw new Conflict({ code: "MILESTONE_LOCKED" });
   return listMilestones({ database: input.database, projectId: input.projectId });
 }
@@ -850,7 +847,7 @@ export async function transitionMilestone(input: {
   const statements: D1PreparedStatement[] = [
     input.database
       .prepare(
-        `UPDATE milestones SET status = ?, last_transition_id = ?, ready_for_review_at = CASE WHEN ? = 'READY_FOR_REVIEW' THEN ? ELSE ready_for_review_at END, approved_at = CASE WHEN ? = 'APPROVED' THEN ? ELSE approved_at END, updated_at = ? WHERE id = ? AND project_id = ? AND status IN (${placeholders})`,
+        `UPDATE milestones SET status = ?, last_transition_id = ?, ready_for_review_at = CASE WHEN ? = 'READY_FOR_REVIEW' THEN ? ELSE ready_for_review_at END, approved_at = CASE WHEN ? = 'APPROVED' THEN ? ELSE approved_at END, updated_at = ? WHERE id = ? AND project_id = ? AND status IN (${placeholders}) AND EXISTS (SELECT 1 FROM projects WHERE id = milestones.project_id AND status = 'ACTIVE')`,
       )
       .bind(
         target,
@@ -921,11 +918,12 @@ export async function listComments(input: {
   if (input.workspaceId) await loadProject(input.database, input.projectId, input.workspaceId);
   const rows = await input.database
     .prepare(
-      `SELECT comments.id, comments.milestone_id, comments.kind, comments.content, comments.created_at, users.name AS author_name FROM comments INNER JOIN users ON users.id = comments.author_user_id WHERE comments.project_id = ? ORDER BY comments.created_at ASC, comments.id ASC LIMIT 100`,
+      `SELECT comments.id, comments.milestone_id, comments.kind, comments.content, comments.created_at, users.name AS author_name FROM comments INNER JOIN users ON users.id = comments.author_user_id WHERE comments.project_id = ? ORDER BY comments.created_at DESC, comments.id DESC LIMIT 100`,
     )
     .bind(input.projectId)
     .all<CommentRow>();
-  return rows.results.map((row) => ({
+  // Show the latest 100 comments, oldest first.
+  return rows.results.reverse().map((row) => ({
     id: row.id,
     milestoneId: row.milestone_id,
     kind: row.kind,

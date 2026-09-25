@@ -173,4 +173,11 @@ describe("client project pages", () => {
     expect(await screen.findByText("Project created")).toBeVisible();
     expect(projectApi.projectActivity).toHaveBeenLastCalledWith("project-a", "next");
   });
+
+  it("redirects signed-out visitors before loading project data", async () => {
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: false } as never);
+    renderPage("/projects/project-a/milestones", <ProjectMilestonesPage />);
+    expect(await screen.findByRole("heading", { name: "Login" })).toBeVisible();
+    expect(projectApi.projectMilestones).not.toHaveBeenCalled();
+  });
 });

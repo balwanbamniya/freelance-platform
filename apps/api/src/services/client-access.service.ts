@@ -80,6 +80,7 @@ export async function provisionClientAccess(input: ProvisionClientAccessInput) {
   const callback = new URL("/auth/verify", input.clientOrigin);
   callback.hash = `token=${rawToken}`;
 
+  let deliveryFailed = false;
   try {
     await input.emailService.sendMagicLink({
       idempotencyKey: `client-access/${tokenId}`,
@@ -94,7 +95,8 @@ export async function provisionClientAccess(input: ProvisionClientAccessInput) {
       )
       .bind(input.now, input.now, tokenId)
       .run();
-    throw new Error("CLIENT_INVITATION_DELIVERY_FAILED");
+    // Access is already granted; report the failed invitation so the owner can resend it.
+    deliveryFailed = true;
   }
 
   const user = await input.database
@@ -106,6 +108,7 @@ export async function provisionClientAccess(input: ProvisionClientAccessInput) {
 
   return {
     clientId: input.clientId,
+    deliveryFailed,
     projectId: input.projectId,
     user: { email: input.email, id: user.id },
   };

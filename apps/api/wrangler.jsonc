@@ -155,7 +155,7 @@
         "START_APP_ORIGIN": "http://127.0.0.1:5173",
         "EMAIL_FROM": "ClientFlow <auth@balwanbamniya.xyz>",
         "EMAIL_DELIVERY_MODE": "capture",
-        "EMAIL_CAPTURE_FAIL_RECIPIENT": "phase3-failure@example.test",
+        "EMAIL_CAPTURE_FAIL_RECIPIENT": "capture-failure@example.test",
         "TURNSTILE_TEST_BYPASS": "true",
         "TURNSTILE_HOSTNAMES": "127.0.0.1,localhost"
       },

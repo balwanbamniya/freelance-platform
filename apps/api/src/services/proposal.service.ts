@@ -1,4 +1,5 @@
 import type { ProposalCreateCommand, ProposalUpdateCommand } from "@clientflow/validators";
+import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { Conflict, InternalError, NotFound, ValidationError } from "../lib/errors";
 import { issueMagicLink } from "./auth.service";
 import type { EmailService } from "./email.service";
@@ -58,38 +59,6 @@ function parseStringArray(value: string) {
     if (Array.isArray(parsed) && parsed.every((entry) => typeof entry === "string")) return parsed;
   } catch {}
   throw new InternalError();
-}
-
-function encodeCursor(createdAt: number, id: string) {
-  return btoa(JSON.stringify([createdAt, id]))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-function decodeCursor(cursor: string) {
-  try {
-    const parsed: unknown = JSON.parse(
-      atob(
-        cursor
-          .replaceAll("-", "+")
-          .replaceAll("_", "/")
-          .padEnd(Math.ceil(cursor.length / 4) * 4, "="),
-      ),
-    );
-    if (
-      Array.isArray(parsed) &&
-      Number.isSafeInteger(parsed[0]) &&
-      typeof parsed[1] === "string" &&
-      parsed[1].length > 0
-    ) {
-      return { createdAt: parsed[0] as number, id: parsed[1] };
-    }
-  } catch {}
-  throw new ValidationError({
-    code: "INVALID_CURSOR",
-    message: "The pagination cursor is invalid.",
-  });
 }
 
 function summary(row: ProposalRow) {
@@ -263,7 +232,10 @@ export async function createProposal(
        (id, workspace_id, inquiry_id, revision_number, status, title, scope, deliverables_json,
         assumptions_json, timeline, amount_minor, currency, revision_terms, support_terms, valid_until,
         created_at, updated_at)
-       SELECT ?, ?, id, 1, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM inquiries
+       SELECT ?, ?, id, (
+         SELECT COALESCE(MAX(revision_number), 0) + 1 FROM proposals
+         WHERE workspace_id = inquiries.workspace_id AND inquiry_id = inquiries.id
+       ), 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM inquiries
        WHERE id = ? AND workspace_id = ? AND status IN ('QUALIFIED', 'DISCOVERY')`,
     )
     .bind(
@@ -433,16 +405,24 @@ export async function sendProposal(input: {
         input.workspaceId,
       ),
   ];
-  if (current.revision_of_id) {
-    statements.push(
-      input.database
-        .prepare(
-          `UPDATE proposals SET status='REVOKED', revoked_at=?, updated_at=?
-         WHERE id=? AND workspace_id=? AND status IN ('SENT','CHANGES_REQUESTED')`,
-        )
-        .bind(now, now, current.revision_of_id, input.workspaceId),
-    );
-  }
+  // One live proposal per lead: the winning send supersedes every other sent revision.
+  statements.push(
+    input.database
+      .prepare(
+        `UPDATE proposals SET status='REVOKED', revoked_at=?, updated_at=?
+       WHERE workspace_id=? AND inquiry_id=? AND id<>? AND status IN ('SENT','CHANGES_REQUESTED')
+         AND EXISTS (SELECT 1 FROM proposals WHERE id=? AND status='SENT' AND public_token_hash=?)`,
+      )
+      .bind(
+        now,
+        now,
+        input.workspaceId,
+        current.inquiry_id,
+        input.proposalId,
+        input.proposalId,
+        hash,
+      ),
+  );
   const result = await input.database.batch(statements);
   if (
     result[0]?.meta.changes !== 1 ||
@@ -550,6 +530,13 @@ export async function revokeProposal(input: {
         input.workspaceId,
         now,
       ),
+    input.database
+      .prepare(
+        `UPDATE inquiries SET status='DISCOVERY', updated_at=?
+       WHERE id=? AND workspace_id=? AND status='PROPOSAL_SENT'
+         AND NOT EXISTS (SELECT 1 FROM proposals WHERE inquiry_id=? AND workspace_id=? AND status='SENT')`,
+      )
+      .bind(now, current.inquiry_id, input.workspaceId, current.inquiry_id, input.workspaceId),
   ]);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
     throw new Conflict({
@@ -579,23 +566,18 @@ export async function reissueProposal(input: {
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
   const milestones = await milestonesFor(input.database, input.proposalId);
-  const revision = await input.database
-    .prepare(
-      `SELECT COALESCE(MAX(revision_number),0)+1 AS value FROM proposals WHERE workspace_id=? AND inquiry_id=?`,
-    )
-    .bind(input.workspaceId, current.inquiry_id)
-    .first<{ value: number }>();
   const result = await input.database.batch([
     input.database
       .prepare(
-        `INSERT INTO proposals (id,workspace_id,inquiry_id,revision_of_id,revision_number,status,title,scope,deliverables_json,assumptions_json,timeline,amount_minor,currency,revision_terms,support_terms,valid_until,created_at,updated_at) VALUES (?,?,?,?,?,'DRAFT',?,?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO proposals (id,workspace_id,inquiry_id,revision_of_id,revision_number,status,title,scope,deliverables_json,assumptions_json,timeline,amount_minor,currency,revision_terms,support_terms,valid_until,created_at,updated_at)
+         SELECT ?1,?2,?3,?4,COALESCE(MAX(revision_number),0)+1,'DRAFT',?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16
+         FROM proposals WHERE workspace_id=?2 AND inquiry_id=?3`,
       )
       .bind(
         id,
         input.workspaceId,
         current.inquiry_id,
         input.proposalId,
-        revision?.value ?? current.revision_number + 1,
         current.title,
         current.scope,
         current.deliverables_json,
@@ -643,7 +625,11 @@ export async function reissueProposal(input: {
         input.workspaceId,
       ),
   ]);
-  if (result.some((entry) => entry.meta.changes !== 1)) throw new InternalError();
+  if (result.some((entry) => entry.meta.changes !== 1))
+    throw new Conflict({
+      code: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "The proposal changed before it could be reissued.",
+    });
   return getProposal({ database: input.database, proposalId: id, workspaceId: input.workspaceId });
 }
 
@@ -768,6 +754,8 @@ type ConversionRow = {
   proposal_id: string;
 };
 
+const staleSendingAfterMs = 5 * 60 * 1_000;
+
 type AcceptanceNotificationRow = { state: "PENDING" | "SENDING" | "SENT" | "FAILED" };
 
 async function conversionFor(database: D1Database, proposalId: string) {
@@ -823,9 +811,22 @@ export async function acceptPublicProposal(input: {
     .prepare(
       `INSERT INTO proposal_conversions (proposal_id, client_id, project_id, client_created, created_at)
        SELECT ?, ?, ?, ?, ? FROM proposals
-       WHERE id = ? AND workspace_id = ? AND public_token_hash = ? AND status = 'SENT' AND valid_until > ?`,
+       WHERE id = ? AND workspace_id = ? AND public_token_hash = ? AND status = 'SENT' AND valid_until > ?
+         AND EXISTS (SELECT 1 FROM inquiries WHERE id = ? AND workspace_id = ? AND status = 'PROPOSAL_SENT')`,
     )
-    .bind(row.id, clientId, projectId, clientCreated, now, row.id, row.workspace_id, hash, now);
+    .bind(
+      row.id,
+      clientId,
+      projectId,
+      clientCreated,
+      now,
+      row.id,
+      row.workspace_id,
+      hash,
+      now,
+      row.inquiry_id,
+      row.workspace_id,
+    );
   const statements: D1PreparedStatement[] = [
     claim,
     input.database
@@ -979,9 +980,9 @@ export async function deliverProposalAcceptanceOnboarding(input: {
   const claim = await input.database
     .prepare(
       `UPDATE proposal_acceptance_notifications SET state='SENDING',attempt_count=attempt_count+1,last_attempt_at=?,updated_at=?
-       WHERE proposal_id=? AND state IN ('PENDING','FAILED')`,
+       WHERE proposal_id=? AND (state IN ('PENDING','FAILED') OR (state='SENDING' AND last_attempt_at <= ?))`,
     )
-    .bind(input.now, input.now, input.proposalId)
+    .bind(input.now, input.now, input.proposalId, input.now - staleSendingAfterMs)
     .run();
   if (claim.meta.changes !== 1) return { state: "PENDING_RETRY" as const };
   const recipient = await input.database

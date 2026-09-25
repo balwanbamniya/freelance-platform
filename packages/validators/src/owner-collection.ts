@@ -25,13 +25,3 @@ export const validCreatedRange = ({
   createdFrom?: string | undefined;
   createdTo?: string | undefined;
 }) => !createdFrom || !createdTo || createdFrom <= createdTo;
-
-export const ownerCollectionQuery = z
-  .object(ownerCollectionFields)
-  .strict()
-  .refine(validCreatedRange, {
-    path: ["createdTo"],
-    message: "End date must not precede start date.",
-  });
-
-export type OwnerCollectionQuery = z.output<typeof ownerCollectionQuery>;

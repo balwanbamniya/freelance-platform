@@ -29,7 +29,6 @@ export function LoginPage() {
 
   return (
     <section className="auth-card" aria-labelledby="login-title">
-      <p className="eyebrow">Secure access</p>
       <h1 id="login-title">Sign in to ClientFlow</h1>
       <p>Enter your provisioned email. We will send a secure, one-time sign-in link.</p>
 

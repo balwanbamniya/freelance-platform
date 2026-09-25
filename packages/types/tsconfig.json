@@ -1,4 +1,0 @@
-{
-  "extends": "@clientflow/config/typescript/base",
-  "include": ["src"]
-}

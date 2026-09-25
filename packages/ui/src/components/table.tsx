@@ -16,7 +16,7 @@ Table.displayName = "Table";
 
 export const TableHeader = forwardRef<HTMLTableSectionElement, ComponentPropsWithoutRef<"thead">>(
   ({ className, ...props }, ref) => (
-    <thead className={cn("bg-surface-muted", className)} ref={ref} {...props} />
+    <thead className={cn("bg-muted", className)} ref={ref} {...props} />
   ),
 );
 TableHeader.displayName = "TableHeader";
