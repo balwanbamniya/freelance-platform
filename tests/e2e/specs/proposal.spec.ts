@@ -133,14 +133,14 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     .fill("Please make the mobile handoff notes clearer.");
   await prospect.getByRole("button", { name: "Request changes" }).click();
   await prospect.getByRole("button", { name: "Confirm request" }).click();
-  await expect(prospect.getByText("CHANGES_REQUESTED", { exact: true })).toBeVisible();
+  await expect(prospect.getByText("Changes requested", { exact: true })).toBeVisible();
   await owner.reload();
   await expect(owner.getByText(/Launch review · CHANGES_REQUESTED/)).toBeVisible();
   await owner.getByRole("button", { name: "Ready for review" }).click();
   await expect(owner.getByText(/Launch review · READY_FOR_REVIEW/)).toBeVisible();
   await prospect.reload();
   await prospect.getByRole("button", { name: "Approve" }).click();
-  await expect(prospect.getByText("APPROVED", { exact: true })).toBeVisible();
+  await expect(prospect.getByText("Approved", { exact: true })).toBeVisible();
 
   await owner.reload();
   await expect(owner.getByText(/Launch review · APPROVED/)).toBeVisible();
@@ -186,7 +186,7 @@ test("inquiry converts through proposal acceptance and the milestone review loop
     ).violations,
   ).toEqual([]);
   const download = prospect.waitForEvent("download");
-  await prospect.getByRole("button", { name: "Download phase4-final-handoff.pdf" }).click();
+  await prospect.getByRole("link", { name: "Download phase4-final-handoff.pdf" }).click();
   await (await download).cancel();
   await prospect.goto(`${targets.client}/projects/${projectId}/feedback`);
   await prospect.getByLabel("Add feedback").fill("Phase 4 delivery verified in the browser.");
@@ -218,13 +218,13 @@ test("inquiry converts through proposal acceptance and the milestone review loop
 
   await owner.goto(`${targets.client}/admin/notifications`);
   await expect(
-    owner.getByRole("heading", { name: "FILE UPLOADED", exact: true }).first(),
+    owner.getByRole("heading", { name: "File uploaded", exact: true }).first(),
   ).toBeVisible();
   await expect(
-    owner.getByRole("heading", { name: "COMMENT CREATED", exact: true }).first(),
+    owner.getByRole("heading", { name: "New feedback", exact: true }).first(),
   ).toBeVisible();
   await expect(
-    owner.getByRole("heading", { name: "PROJECT COMPLETED", exact: true }).first(),
+    owner.getByRole("heading", { name: "Project completed", exact: true }).first(),
   ).toBeVisible();
 
   await ownerContext.close();

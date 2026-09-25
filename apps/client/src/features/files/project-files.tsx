@@ -1,8 +1,16 @@
-import { Button, EmptyState, Input, Progress } from "@clientflow/ui";
+import { Button, buttonVariants, EmptyState, Input, Progress } from "@clientflow/ui";
+import {
+  allowedFileTypesLabel,
+  fileAcceptAttribute,
+  fileContentTypeFor,
+  maxFileBytes,
+} from "@clientflow/validators";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { apiBaseUrl } from "../../lib/api-client";
+import { apiErrorFromBody } from "../../lib/api-response";
+import { livePolling } from "../../lib/live-polling";
 import { useSession } from "../auth/auth-query";
 import { ClientGuard } from "../leads/owner-guard";
 import { ownerFiles, ownerKeys, ownerMilestones } from "../operations/owner-api";
@@ -12,46 +20,26 @@ import {
   projectKeys,
   projectMilestones,
 } from "../projects/project-api";
+import { ProjectLayout } from "../projects/project-pages";
 
 type Milestone = { id: string; title: string };
 type FilePage = Awaited<ReturnType<typeof projectFiles>>;
+type FileItem = FilePage["items"][number];
 
-function bytes(size: number) {
-  return `${(size / 1024 / 1024).toFixed(size >= 1024 * 1024 ? 1 : 2)} MiB`;
+export function formatBytes(size: number) {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(size < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(size / 1024 / 1024).toFixed(1)} MB`;
 }
 
-// Browsers leave File.type empty for some office formats (commonly on Linux).
-const contentTypesByExtension: Record<string, string> = {
-  doc: "application/msword",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  gif: "image/gif",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  pdf: "application/pdf",
-  png: "image/png",
-  ppt: "application/vnd.ms-powerpoint",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  webp: "image/webp",
-  xls: "application/vnd.ms-excel",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-};
-
-function fileContentType(file: File) {
-  return file.type || contentTypesByExtension[file.name.split(".").pop()?.toLowerCase() ?? ""];
-}
-
-async function download(url: string, filename: string) {
-  const response = await fetch(url, { credentials: "include" });
-  if (!response.ok) throw new Error("Unable to download this file. Access may have changed.");
-  const href = URL.createObjectURL(await response.blob());
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = filename;
-  // Firefox and Safari ignore clicks on detached anchors and cancel revoked blob downloads.
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 60_000);
+export function uploaderLabel(
+  uploader: FileItem["uploader"],
+  viewerId: string | undefined,
+  viewerKind: "OWNER" | "CLIENT" | undefined,
+) {
+  if (viewerId && uploader.id === viewerId) return "You";
+  if (viewerKind === "CLIENT" && uploader.role === "OWNER") return "The team";
+  return uploader.name ?? (uploader.role === "OWNER" ? "Owner" : "Client");
 }
 
 function upload(
@@ -71,8 +59,19 @@ function upload(
     signal.onerror = () => reject(new Error("Upload failed. Check your connection and retry."));
     signal.onabort = () => reject(new Error("Upload cancelled. You can retry the file."));
     signal.onload = () => {
-      if (signal.status >= 200 && signal.status < 300) resolve();
-      else reject(new Error("Upload failed. Access may have changed or the file is not allowed."));
+      if (signal.status >= 200 && signal.status < 300) {
+        resolve();
+        return;
+      }
+      let body: unknown = null;
+      try {
+        body = JSON.parse(signal.responseText);
+      } catch {
+        // Non-JSON failures (proxies, timeouts) fall back to the generic message.
+      }
+      reject(
+        apiErrorFromBody(body, signal.status, `Upload failed (${signal.status}). Retry the file.`),
+      );
     };
     signal.send(file);
   });
@@ -107,15 +106,22 @@ function FileBrowser({
     queryFn: ({ pageParam }) => list(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+    ...livePolling,
   });
+  const session = useSession();
+  const viewer = session.data?.authenticated ? session.data : undefined;
   const submit = async () => {
     if (!file) {
       setError("Choose a file to upload.");
       return;
     }
-    const contentType = fileContentType(file);
+    const contentType = fileContentTypeFor(file);
     if (!contentType) {
-      setError("This file type is not supported. Upload a PDF, image, or Office document.");
+      setError(`This file type is not supported. Allowed: ${allowedFileTypesLabel}.`);
+      return;
+    }
+    if (file.size > maxFileBytes) {
+      setError("This file is larger than the 25 MB limit.");
       return;
     }
     setError(null);
@@ -159,13 +165,17 @@ function FileBrowser({
         <Input
           key={inputKey}
           id="project-file"
-          accept="application/pdf,image/gif,image/jpeg,image/png,image/webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
+          accept={fileAcceptAttribute}
+          aria-describedby="project-file-help"
           onChange={(event) => {
             setFile(event.currentTarget.files?.[0] ?? null);
             setSuccess(null);
           }}
           type="file"
         />
+        <p id="project-file-help" className="field-help">
+          Allowed: {allowedFileTypesLabel} · max 25 MB
+        </p>
         <label htmlFor="file-milestone">Milestone (optional)</label>
         <select
           id="file-milestone"
@@ -208,24 +218,20 @@ function FileBrowser({
           <li key={item.id} className="detail-card">
             <strong>{item.originalName}</strong>
             <span>
-              {item.contentType} · {bytes(item.size)} · uploaded{" "}
+              {item.contentType} · {formatBytes(item.size)} · uploaded by{" "}
+              {uploaderLabel(item.uploader, viewer?.user.id, viewer?.kind)} ·{" "}
               {new Date(item.createdAt).toLocaleString()}
             </span>
             <span>
               {item.milestone ? `Milestone: ${item.milestone.title}` : "General project file"}
             </span>
-            <Button
-              type="button"
-              onClick={() =>
-                void download(downloadUrl(item.id), item.originalName).catch((reason: unknown) =>
-                  setError(
-                    reason instanceof Error ? reason.message : "Unable to download this file.",
-                  ),
-                )
-              }
+            <a
+              className={buttonVariants({ variant: "outline" })}
+              download={item.originalName}
+              href={downloadUrl(item.id)}
             >
               Download {item.originalName}
-            </Button>
+            </a>
           </li>
         ))}
       </ul>
@@ -253,18 +259,20 @@ export function ProjectFilesPage() {
   });
   return (
     <ClientGuard>
-      <FileBrowser
-        filesKey={projectKeys.files(projectId)}
-        list={(cursor) => projectFiles(projectId, cursor)}
-        milestones={milestones.data ?? []}
-        projectStatus={project.data?.status ?? ""}
-        uploadUrl={(file, milestoneId) =>
-          `${apiBaseUrl()}/api/projects/${projectId}/files?filename=${encodeURIComponent(file.name)}${milestoneId ? `&milestoneId=${encodeURIComponent(milestoneId)}` : ""}`
-        }
-        downloadUrl={(fileId) =>
-          `${apiBaseUrl()}/api/projects/${projectId}/files/${fileId}/download`
-        }
-      />
+      <ProjectLayout>
+        <FileBrowser
+          filesKey={projectKeys.files(projectId)}
+          list={(cursor) => projectFiles(projectId, cursor)}
+          milestones={milestones.data ?? []}
+          projectStatus={project.data?.status ?? ""}
+          uploadUrl={(file, milestoneId) =>
+            `${apiBaseUrl()}/api/projects/${projectId}/files?filename=${encodeURIComponent(file.name)}${milestoneId ? `&milestoneId=${encodeURIComponent(milestoneId)}` : ""}`
+          }
+          downloadUrl={(fileId) =>
+            `${apiBaseUrl()}/api/projects/${projectId}/files/${fileId}/download`
+          }
+        />
+      </ProjectLayout>
     </ClientGuard>
   );
 }

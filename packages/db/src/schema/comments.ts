@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  type AnySQLiteColumn,
+  check,
+  foreignKey,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { idColumn, timestampColumns } from "./columns";
 import { milestones } from "./milestones";
 import { projects } from "./projects";
@@ -19,6 +28,11 @@ export const comments = sqliteTable(
       .references(() => users.id, { onDelete: "restrict" }),
     kind: text("kind", { enum: commentKinds }).notNull().default("GENERAL"),
     content: text("content").notNull(),
+    parentId: text("parent_id").references((): AnySQLiteColumn => comments.id, {
+      onDelete: "cascade",
+    }),
+    editedAt: integer("edited_at", { mode: "timestamp_ms" }),
+    deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     ...timestampColumns(),
   },
   (table) => [
@@ -34,6 +48,7 @@ export const comments = sqliteTable(
     }).onDelete("cascade"),
     uniqueIndex("comments_id_project_unique").on(table.id, table.projectId),
     index("comments_project_created_at_id_idx").on(table.projectId, table.createdAt, table.id),
+    index("comments_parent_idx").on(table.parentId),
     check(
       "comments_kind_check",
       sql`${table.kind} in ('GENERAL', 'REVIEW_FEEDBACK', 'CHANGE_REQUEST')`,

@@ -75,9 +75,14 @@ export const feedbackCommand = z
   .object({
     content: requiredText({ maxLength: 4000 }),
     milestoneId: entityId.optional(),
+    parentId: entityId.optional(),
     kind: z.enum(["GENERAL", "REVIEW_FEEDBACK"]).default("GENERAL"),
   })
   .strict();
+export const commentUpdateCommand = z
+  .object({ content: requiredText({ maxLength: 4000 }) })
+  .strict();
+export const commentIdParam = z.object({ commentId: entityId }).strict();
 export const changeRequestCommand = z
   .object({ content: requiredText({ maxLength: 4000 }) })
   .strict();
@@ -110,4 +115,5 @@ export type ProjectCommand = z.output<typeof projectCommand>;
 export type ProjectUpdateCommand = z.output<typeof projectUpdateCommand>;
 export type MilestoneCommand = z.output<typeof milestoneCommand>;
 export type FeedbackCommand = z.output<typeof feedbackCommand>;
+export type CommentUpdateCommand = z.output<typeof commentUpdateCommand>;
 export type FileUploadMetadataQuery = z.output<typeof fileUploadMetadataQuery>;

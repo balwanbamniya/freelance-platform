@@ -350,6 +350,67 @@ describe("project files", () => {
     ).toEqual({ count: 2 });
   });
 
+  it("accepts text, markdown, csv, zip and svg uploads and always serves them as attachments", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    const uploads = [
+      ["notes.txt", "text/plain"],
+      ["brief.md", "text/markdown"],
+      ["data.csv", "text/csv"],
+      ["assets.zip", "application/x-zip-compressed"],
+      ["logo.svg", "image/svg+xml"],
+    ] as const;
+    const ids_: Record<string, string> = {};
+    for (const [name, type] of uploads) {
+      const response = await app.request(
+        `/api/projects/${ids.project}/files?filename=${name}`,
+        uploadRequest(
+          client,
+          new TextEncoder().encode(`<svg onload="alert(1)">${name}</svg>`),
+          type,
+        ),
+        env,
+      );
+      expect(response.status, name).toBe(201);
+      const body = await response.json<{ contentType: string; id: string }>();
+      ids_[name] = body.id;
+      if (name === "assets.zip") expect(body.contentType).toBe("application/zip");
+    }
+    const download = await app.request(
+      `/api/admin/projects/${ids.project}/files/${ids_["logo.svg"]}/download?workspaceId=${ids.workspace}`,
+      { headers: { Cookie: owner, Origin: origin } },
+      env,
+    );
+    expect(download.status).toBe(200);
+    expect(download.headers.get("Content-Disposition")).toContain("attachment");
+    expect(download.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    await download.arrayBuffer();
+    const listed = await app.request(
+      `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&limit=20`,
+      { headers: { Cookie: owner, Origin: origin } },
+      env,
+    );
+    const items = (
+      await listed.json<{ items: Array<{ uploader: { id: string; role: string } }> }>()
+    ).items;
+    expect(
+      items.every((item) => item.uploader.id === ids.user && item.uploader.role === "CLIENT"),
+    ).toBe(true);
+    const rejected = await app.request(
+      `/api/projects/${ids.project}/files?filename=page.html`,
+      uploadRequest(client, new Uint8Array([1]), "text/html"),
+      env,
+    );
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toEqual({
+      error: expect.objectContaining({
+        code: "UNSUPPORTED_FILE_TYPE",
+        message: expect.stringContaining("Allowed:"),
+      }),
+    });
+  });
+
   it("rejects invalid inputs and foreign milestone/file access without writing an available file", async () => {
     const app = createApp();
     const owner = await cookie(ids.owner);
@@ -358,8 +419,8 @@ describe("project files", () => {
     expect(
       (
         await app.request(
-          `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=bad.svg`,
-          uploadRequest(owner, bytes, "image/svg+xml"),
+          `/api/admin/projects/${ids.project}/files?workspaceId=${ids.workspace}&filename=bad.html`,
+          uploadRequest(owner, bytes, "text/html"),
           env,
         )
       ).status,

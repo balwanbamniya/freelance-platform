@@ -1,4 +1,4 @@
-type ApiErrorBody = { error?: { message?: string } };
+type ApiErrorBody = { error?: { code?: string; message?: string } };
 
 type ApiResponse<T> = {
   json(): Promise<T>;
@@ -6,15 +6,21 @@ type ApiResponse<T> = {
   status: number;
 };
 
-/** An API failure that keeps the HTTP status so callers can tell 401/404 from 5xx. */
+/** An API failure that keeps the HTTP status and error code so callers can react precisely. */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+export function apiErrorFromBody(body: unknown, status: number, fallback: string) {
+  const error = (body as ApiErrorBody | null)?.error;
+  return new ApiError(error?.message ?? fallback, status, error?.code);
 }
 
 export async function responseError(
@@ -22,8 +28,7 @@ export async function responseError(
   fallback: string,
 ) {
   try {
-    const body = (await response.json()) as ApiErrorBody;
-    return new ApiError(body.error?.message ?? fallback, response.status);
+    return apiErrorFromBody(await response.json(), response.status, fallback);
   } catch {
     return new ApiError(fallback, response.status);
   }
@@ -40,4 +45,10 @@ export async function expectJson<T>(
 
 export function isClientError(error: unknown) {
   return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+
+/** The server's message for API failures; a fallback for network or unexpected errors. */
+export function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof ApiError && error.status < 500) return error.message;
+  return fallback;
 }

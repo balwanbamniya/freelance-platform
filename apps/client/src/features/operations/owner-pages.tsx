@@ -1,5 +1,4 @@
 import {
-  Avatar,
   Button,
   Card,
   EmptyState,
@@ -18,8 +17,10 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { dateInput, dateValue, ErrorMessage, optional } from "../../lib/form";
-import { useWorkspaceId } from "../auth/auth-query";
+import { livePolling } from "../../lib/live-polling";
+import { useSession, useWorkspaceId } from "../auth/auth-query";
 import { ClientAccessForm } from "../client-access/client-access-form";
+import { CommentThread } from "../comments/comment-thread";
 import { OwnerFilesPanel } from "../files/project-files";
 import { OwnerGuard } from "../leads/owner-guard";
 import {
@@ -27,11 +28,14 @@ import {
   CollectionPages,
   useCollectionControls,
 } from "../owner-discovery/collection-controls";
+import { nextActionCopyFor } from "../projects/labels";
+import { ClientPicker } from "./client-picker";
 import {
   addOwnerComment,
   createOwnerClient,
   createOwnerMilestone,
   createOwnerProject,
+  deleteOwnerComment,
   ownerActivity,
   ownerClient,
   ownerClients,
@@ -43,6 +47,7 @@ import {
   transitionOwnerMilestone,
   transitionOwnerProject,
   updateOwnerClient,
+  updateOwnerComment,
   updateOwnerMilestone,
   updateOwnerProject,
 } from "./owner-api";
@@ -139,65 +144,6 @@ export function OwnerClientsPage() {
     <OwnerGuard>
       <Clients />
     </OwnerGuard>
-  );
-}
-
-function ClientPicker({ workspaceId }: { workspaceId: string }) {
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<{ id: string; name: string } | null>(null);
-  const clients = useInfiniteQuery({
-    queryKey: [...ownerKeys.clientsBase(workspaceId), "picker", search],
-    queryFn: ({ pageParam }) =>
-      ownerClients(
-        workspaceId,
-        { status: "ACTIVE", ...(search.trim().length >= 2 ? { search: search.trim() } : {}) },
-        pageParam,
-      ),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(workspaceId),
-  });
-  const options = clients.data?.pages.flatMap((page) => page.items) ?? [];
-  const selectedVisible = selected && options.some((client) => client.id === selected.id);
-  return (
-    <div>
-      <label htmlFor="client-picker-search">Find by name</label>
-      <Input
-        id="client-picker-search"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      <label htmlFor="project-client">Client</label>
-      <select
-        id="project-client"
-        name="clientId"
-        required
-        value={selected?.id ?? ""}
-        onChange={(event) => {
-          const match = options.find((client) => client.id === event.target.value);
-          setSelected(match ? { id: match.id, name: match.name } : null);
-        }}
-      >
-        <option value="">Choose client</option>
-        {selected && !selectedVisible ? <option value={selected.id}>{selected.name}</option> : null}
-        {options.map((client) => (
-          <option key={client.id} value={client.id}>
-            {client.name}
-          </option>
-        ))}
-      </select>
-      {clients.isError ? <p role="alert">Unable to load clients.</p> : null}
-      {clients.hasNextPage ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={clients.isFetchingNextPage}
-          onClick={() => clients.fetchNextPage()}
-        >
-          More clients
-        </Button>
-      ) : null}
-    </div>
   );
 }
 
@@ -339,7 +285,10 @@ function MilestoneEditor({
   const action = useMutation({
     mutationFn: (value: "start" | "ready") =>
       transitionOwnerMilestone(workspaceId, projectId, item.id, value),
-    onSuccess: refresh,
+    onSuccess: (result) => {
+      queryClient.setQueryData(ownerKeys.milestones(workspaceId, projectId), result);
+      return refresh();
+    },
   });
   const editable = ["PLANNED", "IN_PROGRESS", "CHANGES_REQUESTED"].includes(item.status);
   const fieldId = (name: string) => `milestone-${item.id}-${name}`;
@@ -408,10 +357,19 @@ function MilestoneEditor({
       ) : null}
       {item.approvedAt ? <p>Approved {new Date(item.approvedAt).toLocaleString()}</p> : null}
       {item.status === "PLANNED" ? (
-        <Button onClick={() => action.mutate("start")}>Start</Button>
+        <Button disabled={action.isPending} onClick={() => action.mutate("start")}>
+          Start
+        </Button>
       ) : null}
       {item.status === "IN_PROGRESS" || item.status === "CHANGES_REQUESTED" ? (
-        <Button onClick={() => action.mutate("ready")}>Ready for review</Button>
+        <>
+          <Button disabled={action.isPending} onClick={() => action.mutate("ready")}>
+            Ready for review
+          </Button>
+          {item.previewUrl ? null : (
+            <p className="field-help">No preview link — the client will review without one.</p>
+          )}
+        </>
       ) : null}
       <ErrorMessage error={update.error ?? action.error} />
     </article>
@@ -419,81 +377,37 @@ function MilestoneEditor({
 }
 
 function OwnerFeedback({ projectId, workspaceId }: { projectId: string; workspaceId: string }) {
-  const queryClient = useQueryClient();
-  const comments = useQuery({
-    queryKey: ownerKeys.comments(workspaceId, projectId),
-    queryFn: () => ownerComments(workspaceId, projectId),
-  });
+  const session = useSession();
+  const viewerId = session.data?.authenticated ? session.data.user.id : undefined;
   const activity = useInfiniteQuery({
     queryKey: ownerKeys.activity(workspaceId, projectId),
     queryFn: ({ pageParam }) => ownerActivity(workspaceId, projectId, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-  });
-  const add = useMutation({
-    mutationFn: (form: HTMLFormElement) => {
-      const data = new FormData(form);
-      return addOwnerComment(workspaceId, projectId, {
-        content: String(data.get("content")),
-        kind: "GENERAL",
-      });
-    },
-    onSuccess: (_, form) => {
-      form.reset();
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ownerKeys.comments(workspaceId, projectId) }),
-        queryClient.invalidateQueries({ queryKey: ownerKeys.activity(workspaceId, projectId) }),
-      ]);
-    },
+    ...livePolling,
   });
   return (
     <>
       <h2>Feedback</h2>
-      {comments.isPending ? (
-        <p role="status">Loading feedback…</p>
-      ) : comments.isError ? (
-        <p role="alert">{comments.error.message}</p>
-      ) : comments.data.length ? (
-        <Card>
-          <ol className="space-y-4">
-            {comments.data.map((comment, index) => (
-              <li key={comment.id}>
-                {index > 0 ? <Separator className="mb-4" /> : null}
-                <div className="flex items-start gap-3">
-                  <Avatar alt={comment.authorName} />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <strong>{comment.authorName}</strong>
-                      <time className="text-xs text-muted-foreground">
-                        {new Date(comment.createdAt).toLocaleString()}
-                      </time>
-                    </div>
-                    <p>{comment.content}</p>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      ) : (
-        <EmptyState
-          title="No feedback yet"
-          description="Messages for this engagement appear here."
-        />
-      )}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          add.mutate(event.currentTarget);
-        }}
-      >
-        <label htmlFor="owner-feedback">Add feedback</label>
-        <Textarea id="owner-feedback" maxLength={4000} minLength={1} name="content" required />
-        <Button disabled={add.isPending} type="submit">
-          Send feedback
-        </Button>
-        <ErrorMessage error={add.error} />
-      </form>
+      <CommentThread
+        add={(content, parentId) =>
+          addOwnerComment(workspaceId, projectId, {
+            content,
+            kind: "GENERAL",
+            ...(parentId ? { parentId } : {}),
+          })
+        }
+        emptyDescription="Messages for this engagement appear here."
+        enabled={Boolean(workspaceId && projectId)}
+        list={() => ownerComments(workspaceId, projectId)}
+        queryKey={ownerKeys.comments(workspaceId, projectId)}
+        relatedKeys={[ownerKeys.activity(workspaceId, projectId)]}
+        remove={(commentId) => deleteOwnerComment(workspaceId, projectId, commentId)}
+        update={(commentId, content) =>
+          updateOwnerComment(workspaceId, projectId, commentId, content)
+        }
+        viewerId={viewerId}
+      />
       <h2>Activity</h2>
       {activity.isPending ? (
         <p role="status">Loading activity…</p>
@@ -532,11 +446,13 @@ function ProjectDetail() {
     queryKey: ownerKeys.project(workspaceId, projectId),
     queryFn: () => ownerProject(workspaceId, projectId),
     enabled: Boolean(workspaceId && projectId),
+    ...livePolling,
   });
   const milestones = useQuery({
     queryKey: ownerKeys.milestones(workspaceId, projectId),
     queryFn: () => ownerMilestones(workspaceId, projectId),
     enabled: Boolean(workspaceId && projectId),
+    ...livePolling,
   });
   const invalidate = () =>
     Promise.all([
@@ -592,7 +508,10 @@ function ProjectDetail() {
         {item.status} · {item.progress.percent}% complete
       </p>
       <Progress label="Project progress" value={item.progress.percent} />
-      <p>Next action: {item.nextAction.replaceAll("_", " ")}</p>
+      <div className="callout">
+        <strong>Next: {nextActionCopyFor(item.nextAction).title}</strong>
+        <span>{nextActionCopyFor(item.nextAction).description}</span>
+      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();
