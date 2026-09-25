@@ -53,7 +53,6 @@ function Content() {
     <article className="admin-stack">
       <Link to="/admin/leads">← All leads</Link>
       <header>
-        <p className="eyebrow">Lead detail</p>
         <h1>{item.contactName}</h1>
         <Badge>{item.status}</Badge>
         <p>

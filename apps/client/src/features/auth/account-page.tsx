@@ -16,7 +16,6 @@ function AccountDetails() {
 
   return (
     <section className="auth-card" aria-labelledby="account-title">
-      <p className="eyebrow">Your account</p>
       <h1 id="account-title">Signed in to ClientFlow</h1>
       <p>
         Signed in as <strong>{session.data.user.email}</strong>

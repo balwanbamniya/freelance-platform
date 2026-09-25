@@ -16,7 +16,6 @@ export function AdminPage() {
   return (
     <OwnerGuard>
       <section className="admin-stack">
-        <p className="eyebrow">Owner console</p>
         <h1>Run your client workflow</h1>
         <p>Review incoming work and move promising inquiries into discovery.</p>
         <section className="detail-card" aria-label="Owner summary">

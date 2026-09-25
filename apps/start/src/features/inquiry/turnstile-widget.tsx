@@ -84,7 +84,7 @@ export function TurnstileWidget({
   action = "inquiry_submit",
   onToken,
   resetSignal,
-  theme = "light",
+  theme = "auto",
 }: InquiryVerificationProps) {
   const container = useRef<HTMLDivElement>(null);
   const widgetId = useRef<TurnstileWidgetId | undefined>(undefined);
@@ -148,7 +148,7 @@ export function TurnstileWidget({
   return (
     <div className="space-y-2">
       <div ref={container} />
-      <p aria-live="polite" className="text-sm text-slate-600">
+      <p aria-live="polite" className="text-sm text-muted-foreground">
         {status}
       </p>
     </div>

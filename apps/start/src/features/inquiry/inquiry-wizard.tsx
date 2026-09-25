@@ -227,16 +227,13 @@ export function InquiryWizard({
   return (
     <section aria-labelledby="inquiry-title" className="space-y-8">
       <div className="space-y-3">
-        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-blue-700">
-          Project brief
-        </p>
         <h1
-          className="text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl"
+          className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
           id="inquiry-title"
         >
           Tell us what you are planning.
         </h1>
-        <p className="max-w-2xl text-slate-600">
+        <p className="max-w-2xl text-muted-foreground">
           A few focused questions help shape a practical next conversation. This guidance is not a
           quote.
         </p>
@@ -254,10 +251,10 @@ export function InquiryWizard({
             id="inquiry-projectType"
             tabIndex={-1}
           >
-            <legend className="text-lg font-semibold text-slate-950">
+            <legend className="text-lg font-semibold text-foreground">
               What kind of project is this?
             </legend>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Choose the closest fit. You can explain anything unusual later.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -277,11 +274,11 @@ export function InquiryWizard({
                       value={projectType}
                     />
                     <label
-                      className="block cursor-pointer rounded-xl border border-slate-300 bg-white p-4 transition peer-checked:border-blue-700 peer-checked:bg-blue-50 hover:border-slate-500 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600"
+                      className="block cursor-pointer rounded-xl border border-input bg-card p-4 transition peer-checked:border-primary peer-checked:bg-secondary hover:border-ring/50 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
                       htmlFor={inputId}
                     >
-                      <span className="block font-semibold text-slate-950">{detail.label}</span>
-                      <span className="mt-1 block text-sm text-slate-600">
+                      <span className="block font-semibold text-foreground">{detail.label}</span>
+                      <span className="mt-1 block text-sm text-muted-foreground">
                         {detail.description}
                       </span>
                     </label>
@@ -300,10 +297,10 @@ export function InquiryWizard({
             id="inquiry-requirements"
             tabIndex={-1}
           >
-            <legend className="text-lg font-semibold text-slate-950">
+            <legend className="text-lg font-semibold text-foreground">
               What should this project include?
             </legend>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Select the priorities that matter now (up to six).
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -321,7 +318,7 @@ export function InquiryWizard({
                       }
                     />
                     <label
-                      className="block cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-3 font-medium text-slate-800 transition hover:border-slate-500 peer-checked:border-blue-700 peer-checked:bg-blue-50 peer-checked:text-blue-950 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600"
+                      className="block cursor-pointer rounded-lg border border-input bg-card px-4 py-3 font-medium text-foreground transition hover:border-ring/50 peer-checked:border-primary peer-checked:bg-secondary peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
                       htmlFor={inputId}
                     >
                       {requirementLabels[requirement]}
@@ -342,10 +339,10 @@ export function InquiryWizard({
               id="inquiry-integrations"
               tabIndex={-1}
             >
-              <legend className="text-lg font-semibold text-slate-950">
+              <legend className="text-lg font-semibold text-foreground">
                 Any integrations to plan for?
               </legend>
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted-foreground">
                 Select all that apply, or leave this blank for none.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -363,7 +360,7 @@ export function InquiryWizard({
                         }
                       />
                       <label
-                        className="block cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 peer-checked:border-blue-700 peer-checked:bg-blue-50 peer-checked:text-blue-950 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600"
+                        className="block cursor-pointer rounded-full border border-input bg-card px-3 py-2 text-sm font-medium text-foreground peer-checked:border-primary peer-checked:bg-secondary peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
                         htmlFor={inputId}
                       >
                         {integrationLabels[integration]}
@@ -383,7 +380,7 @@ export function InquiryWizard({
               id="inquiry-designReadiness"
               tabIndex={-1}
             >
-              <legend className="text-lg font-semibold text-slate-950">
+              <legend className="text-lg font-semibold text-foreground">
                 How ready is the design?
               </legend>
               <RadioOption
@@ -408,7 +405,7 @@ export function InquiryWizard({
             </fieldset>
 
             <fieldset className="space-y-3" id="inquiry-access-needs">
-              <legend className="text-lg font-semibold text-slate-950">
+              <legend className="text-lg font-semibold text-foreground">
                 Are these capabilities needed?
               </legend>
               <CheckboxOption
@@ -510,28 +507,25 @@ export function InquiryWizard({
 
         {stepIndex === 4 && parsedBrief.success && score ? (
           <div className="space-y-6" id="inquiry-review">
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-5">
-              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-800">
-                Planning guidance
-              </p>
-              <h2 className="mt-2 text-2xl font-bold text-slate-950">
+            <div className="rounded-lg border border-primary/30 bg-secondary p-5">
+              <h2 className="font-serif text-2xl font-semibold text-foreground">
                 {score.complexity.toLowerCase()} complexity
               </h2>
-              <p className="mt-1 text-slate-700">
+              <p className="mt-1 text-muted-foreground">
                 Suggested engagement: {score.suggestedEngagement}.
               </p>
-              <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-slate-700">
+              <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
                 {score.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
               </ul>
-              <p className="mt-4 text-sm text-slate-600">
+              <p className="mt-4 text-sm text-muted-foreground">
                 This is transparent planning guidance, not a binding quote or a decision about your
                 inquiry.
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 p-5 text-sm text-slate-700">
-              <h2 className="font-semibold text-slate-950">Before you continue</h2>
+            <div className="rounded-lg border border-border p-5 text-sm text-muted-foreground">
+              <h2 className="font-semibold text-foreground">Before you continue</h2>
               <p className="mt-2">
                 Review your answers with Back if anything has changed. The next screen explains what
                 happens after your brief is complete.
@@ -542,12 +536,12 @@ export function InquiryWizard({
         ) : null}
 
         {submissionError ? (
-          <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">
+          <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive" role="alert">
             {submissionError}
           </p>
         ) : null}
 
-        <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-6">
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-6">
           {stepIndex > 0 ? (
             <Button
               onClick={() => {
@@ -580,7 +574,7 @@ export function InquiryWizard({
 
 function FieldError({ error, id }: { error?: string | undefined; id?: string | undefined }) {
   return error ? (
-    <p className="text-sm font-medium text-red-700" id={id} role="alert">
+    <p className="text-sm font-medium text-destructive" id={id} role="alert">
       {error}
     </p>
   ) : null;
@@ -605,7 +599,7 @@ function TextField({
 }) {
   const descriptionId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
-    <div className="grid gap-2 text-sm font-medium text-slate-800">
+    <div className="grid gap-2 text-sm font-medium text-foreground">
       <Label htmlFor={id}>{label}</Label>
       <Input
         aria-describedby={descriptionId}
@@ -616,7 +610,7 @@ function TextField({
         value={value}
       />
       {hint ? (
-        <span className="font-normal text-slate-600" id={`${id}-hint`}>
+        <span className="font-normal text-muted-foreground" id={`${id}-hint`}>
           {hint}
         </span>
       ) : null}
@@ -642,7 +636,7 @@ function TextAreaField({
 }) {
   const descriptionId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
-    <div className="grid gap-2 text-sm font-medium text-slate-800">
+    <div className="grid gap-2 text-sm font-medium text-foreground">
       <Label htmlFor={id}>{label}</Label>
       <Textarea
         aria-describedby={descriptionId}
@@ -652,7 +646,7 @@ function TextAreaField({
         value={value}
       />
       {hint ? (
-        <span className="font-normal text-slate-600" id={`${id}-hint`}>
+        <span className="font-normal text-muted-foreground" id={`${id}-hint`}>
           {hint}
         </span>
       ) : null}
@@ -677,12 +671,12 @@ function SelectField({
   value: string;
 }) {
   return (
-    <div className="grid gap-2 text-sm font-medium text-slate-800">
+    <div className="grid gap-2 text-sm font-medium text-foreground">
       <Label htmlFor={id}>{label}</Label>
       <select
         aria-describedby={error ? `${id}-error` : undefined}
         aria-invalid={Boolean(error)}
-        className="min-h-10 rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 shadow-sm outline-none focus-visible:border-blue-600 focus-visible:ring-2 focus-visible:ring-blue-200"
+        className="min-h-10 rounded-md border border-input bg-card px-3 py-2 text-foreground shadow-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
         id={id}
         onChange={(event) => onChange(event.target.value)}
         value={value}
@@ -706,7 +700,7 @@ function RadioOption({
   onChange: () => void;
 }) {
   return (
-    <Label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 font-normal text-slate-800">
+    <Label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3 font-normal text-foreground">
       <Radio checked={checked} name={name} onChange={onChange} />
       {label}
     </Label>
@@ -723,7 +717,7 @@ function CheckboxOption({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <Label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 font-normal text-slate-800">
+    <Label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3 font-normal text-foreground">
       <Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} />
       {label}
     </Label>

@@ -1,4 +1,4 @@
-import { Logo } from "@clientflow/ui";
+import { Logo, ThemeToggle } from "@clientflow/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router";
@@ -29,7 +29,10 @@ export function AppShell() {
         <Link to="/">
           <Logo />
         </Link>
-        <MainNav />
+        <div className="flex items-center gap-4">
+          <MainNav />
+          <ThemeToggle />
+        </div>
       </header>
       <main className={isAdmin ? "content-wide" : "content-narrow"} id="main">
         <Outlet />

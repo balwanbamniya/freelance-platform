@@ -29,7 +29,6 @@ export function NotificationPage() {
   return (
     <OwnerGuard>
       <section className="admin-stack">
-        <p className="eyebrow">Owner console</p>
         <h1>Notification deliveries</h1>
         <p>
           Diagnose workflow email failures and retry delivery without repeating business actions.

@@ -51,7 +51,6 @@ function Content() {
   return (
     <section className="admin-stack">
       <div>
-        <p className="eyebrow">Owner console</p>
         <h1>Leads</h1>
       </div>
       <CollectionFiltersForm

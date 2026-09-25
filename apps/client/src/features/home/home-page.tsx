@@ -19,7 +19,6 @@ export function HomePage() {
 
   return (
     <section className="auth-card" aria-labelledby="access-title">
-      <p className="eyebrow">Owner access</p>
       <h1 id="access-title">You are securely signed in</h1>
       <p>
         Signed in as <strong>{session.data.user.email}</strong>

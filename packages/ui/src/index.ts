@@ -23,3 +23,5 @@ export { Separator } from "./components/separator";
 export { Skeleton, type SkeletonProps } from "./components/skeleton";
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./components/table";
 export { Textarea, type TextareaProps } from "./components/textarea";
+export { type Theme, ThemeProvider, useTheme } from "./theme/theme-provider";
+export { ThemeToggle } from "./theme/theme-toggle";
