@@ -1,6 +1,6 @@
 import { canAccessClientProject, canAccessWorkspace, type Principal } from "@clientflow/auth";
 import { hashAuthToken } from "../lib/auth-tokens";
-import { Forbidden, ValidationError } from "../lib/errors";
+import { Forbidden, NotFound, ValidationError } from "../lib/errors";
 import { sessionLifetimeSeconds } from "../lib/session-cookie";
 import type { EmailService } from "./email.service";
 
@@ -367,6 +367,20 @@ export async function revokeSession(
     )
     .bind(now, now, tokenHash)
     .run();
+}
+
+export async function updateUserName(input: {
+  database: D1Database;
+  name: string;
+  now: number;
+  userId: string;
+}) {
+  const user = await input.database
+    .prepare("UPDATE users SET name = ?, updated_at = ? WHERE id = ? RETURNING id, email, name")
+    .bind(input.name, input.now, input.userId)
+    .first<{ email: string; id: string; name: string }>();
+  if (!user) throw new NotFound();
+  return { user };
 }
 
 export async function requireOwnerWorkspace(

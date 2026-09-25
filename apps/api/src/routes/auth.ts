@@ -1,16 +1,21 @@
-import { magicLinkRequest, magicLinkVerification } from "@clientflow/validators";
+import { magicLinkRequest, magicLinkVerification, profileUpdate } from "@clientflow/validators";
 import { Hono } from "hono";
 import type { AppEnv } from "../env";
 import { generateOpaqueToken, hashAuthToken } from "../lib/auth-tokens";
 import { runAfterResponse } from "../lib/background";
 import { databaseBinding } from "../lib/bindings";
-import { RateLimited } from "../lib/errors";
+import { AuthenticationRequired, RateLimited } from "../lib/errors";
 import { logEmailDeliveryFailed } from "../lib/operational-log";
 import { parseJson } from "../lib/request-validation";
 import { clearSessionCookie, readSessionCookie, writeSessionCookie } from "../lib/session-cookie";
 import { clientOrigin, requireClientAppOrigin } from "../middleware/auth-origin";
 import { authSecret, createSessionAuthentication } from "../middleware/session-auth";
-import { issueMagicLink, revokeSession, verifyMagicLink } from "../services/auth.service";
+import {
+  issueMagicLink,
+  revokeSession,
+  updateUserName,
+  verifyMagicLink,
+} from "../services/auth.service";
 import {
   type AuthRateLimit,
   cloudflareAuthRateLimit,
@@ -93,6 +98,23 @@ export function createAuthRoutes(dependencies: AuthRouteDependencies = {}) {
     .get("/session", (context) => {
       requireClientAppOrigin(context);
       return context.json(context.get("session") ?? { authenticated: false });
+    })
+    .patch("/me", async (context) => {
+      requireClientAppOrigin(context);
+      const principal = context.get("principal");
+      if (!principal) throw new AuthenticationRequired();
+      if (!(await rateLimit(context, "ip", requestIp(context)))) {
+        throw new RateLimited();
+      }
+      const input = await parseJson(context.req.raw, profileUpdate);
+      return context.json(
+        await updateUserName({
+          database: databaseBinding(context.env),
+          name: input.name,
+          now: now(),
+          userId: principal.userId,
+        }),
+      );
     })
     .post("/logout", async (context) => {
       requireClientAppOrigin(context);

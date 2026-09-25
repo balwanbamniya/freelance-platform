@@ -893,3 +893,197 @@ describe("project operation regressions", () => {
     expect(start.status).toBe(409);
   });
 });
+
+describe("live-test fixes", () => {
+  it("moves a milestone without a preview URL through review and approval", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    await app.request(
+      `/api/admin/projects/${ids.project}/activate`,
+      request("POST", owner, { workspaceId: ids.workspace }),
+      env,
+    );
+    await app.request(
+      `/api/admin/projects/${ids.project}/milestones`,
+      request("POST", owner, { workspaceId: ids.workspace, title: "Design", position: 0 }),
+      env,
+    );
+    const milestone = await database
+      .prepare("SELECT id FROM milestones WHERE project_id=?")
+      .bind(ids.project)
+      .first<{ id: string }>();
+    for (const action of ["start", "ready"] as const) {
+      const response = await app.request(
+        `/api/admin/projects/${ids.project}/milestones/${milestone?.id}/${action}`,
+        request("POST", owner, { workspaceId: ids.workspace }),
+        env,
+      );
+      expect(response.status, await response.text()).toBe(200);
+    }
+    const illegal = await app.request(
+      `/api/admin/projects/${ids.project}/milestones/${milestone?.id}/start`,
+      request("POST", owner, { workspaceId: ids.workspace }),
+      env,
+    );
+    expect(illegal.status).toBe(409);
+    expect(await illegal.json()).toEqual({
+      error: expect.objectContaining({
+        code: "ILLEGAL_MILESTONE_TRANSITION",
+        message: expect.stringContaining("ready for review"),
+      }),
+    });
+    const listed = await app.request("/api/projects?limit=20", request("GET", client), env);
+    const [summary] = (
+      await listed.json<{
+        items: Array<{
+          awaitingReview: number;
+          nextAction: string;
+          nextMilestone: { title: string; status: string } | null;
+        }>;
+      }>()
+    ).items;
+    expect(summary).toMatchObject({
+      awaitingReview: 1,
+      nextAction: "REVIEW_MILESTONE",
+      nextMilestone: { title: "Design", status: "READY_FOR_REVIEW" },
+    });
+    const approved = await app.request(
+      `/api/projects/${ids.project}/milestones/${milestone?.id}/approve`,
+      request("POST", client),
+      env,
+    );
+    expect(approved.status, await approved.text()).toBe(200);
+  });
+
+  it("threads replies one level deep, keeps edits and deletes to the author, and exposes roles", async () => {
+    const app = createApp();
+    const owner = await cookie(ids.owner);
+    const client = await cookie(ids.user);
+    await database.prepare("DELETE FROM notification_deliveries").run();
+    type Comment = {
+      authorRole: string;
+      authorUserId: string;
+      content: string;
+      deletedAt: number | null;
+      editedAt: number | null;
+      id: string;
+      parentId: string | null;
+    };
+    const posted = await app.request(
+      `/api/projects/${ids.project}/comments`,
+      request("POST", client, { content: "**Top** level", kind: "GENERAL" }),
+      env,
+    );
+    expect(posted.status).toBe(201);
+    const [top] = await posted.json<Comment[]>();
+    expect(top).toMatchObject({ authorRole: "CLIENT", authorUserId: ids.user, parentId: null });
+    expect(
+      await database
+        .prepare("SELECT count(*) count FROM notification_deliveries WHERE idempotency_key LIKE ?")
+        .bind(`%/${top?.id}/%`)
+        .first<{ count: number }>(),
+    ).toEqual({ count: 1 });
+
+    const reply = await app.request(
+      `/api/admin/projects/${ids.project}/comments`,
+      request("POST", owner, {
+        workspaceId: ids.workspace,
+        content: "Owner reply",
+        kind: "GENERAL",
+        parentId: top?.id,
+      }),
+      env,
+    );
+    expect(reply.status, await reply.clone().text()).toBe(201);
+    const replyRow = (await reply.json<Comment[]>()).find((item) => item.parentId === top?.id);
+    expect(replyRow).toMatchObject({ authorRole: "OWNER", authorUserId: ids.owner });
+
+    const nested = await app.request(
+      `/api/projects/${ids.project}/comments`,
+      request("POST", client, { content: "Too deep", kind: "GENERAL", parentId: replyRow?.id }),
+      env,
+    );
+    expect(nested.status).toBe(400);
+    expect(await nested.json()).toEqual({
+      error: expect.objectContaining({ code: "INVALID_PARENT" }),
+    });
+
+    const foreignEdit = await app.request(
+      `/api/admin/projects/${ids.project}/comments/${top?.id}`,
+      request("PATCH", owner, { workspaceId: ids.workspace, content: "Hijacked" }),
+      env,
+    );
+    expect(foreignEdit.status).toBe(404);
+    const edited = await app.request(
+      `/api/projects/${ids.project}/comments/${top?.id}`,
+      request("PATCH", client, { content: "Edited text" }),
+      env,
+    );
+    expect(edited.status).toBe(200);
+    const editedRow = (await edited.json<Comment[]>()).find((item) => item.id === top?.id);
+    expect(editedRow?.content).toBe("Edited text");
+    expect(editedRow?.editedAt).toEqual(expect.any(Number));
+
+    const foreignDelete = await app.request(
+      `/api/admin/projects/${ids.project}/comments/${top?.id}?workspaceId=${ids.workspace}`,
+      request("DELETE", owner),
+      env,
+    );
+    expect(foreignDelete.status).toBe(404);
+    const deleted = await app.request(
+      `/api/projects/${ids.project}/comments/${top?.id}`,
+      request("DELETE", client),
+      env,
+    );
+    expect(deleted.status).toBe(200);
+    const afterDelete = await deleted.json<Comment[]>();
+    const deletedRow = afterDelete.find((item) => item.id === top?.id);
+    expect(deletedRow).toMatchObject({ content: "", deletedAt: expect.any(Number) });
+    expect(JSON.stringify(afterDelete)).not.toContain("Edited text");
+    expect(afterDelete.some((item) => item.id === replyRow?.id)).toBe(true);
+
+    const replyToDeleted = await app.request(
+      `/api/projects/${ids.project}/comments`,
+      request("POST", client, { content: "Late reply", kind: "GENERAL", parentId: top?.id }),
+      env,
+    );
+    expect(replyToDeleted.status).toBe(400);
+  });
+
+  it("updates only the signed-in user's display name", async () => {
+    const app = createApp();
+    const client = await cookie(ids.user);
+    const invalid = await app.request(
+      "/api/auth/me",
+      request("PATCH", client, { name: "  " }),
+      env,
+    );
+    expect(invalid.status).toBe(400);
+    const anonymous = await app.request(
+      "/api/auth/me",
+      {
+        method: "PATCH",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: "{}",
+      },
+      env,
+    );
+    expect(anonymous.status).toBe(401);
+    const updated = await app.request(
+      "/api/auth/me",
+      request("PATCH", client, { name: "  Jordan Reyes  " }),
+      env,
+    );
+    expect(updated.status, await updated.clone().text()).toBe(200);
+    expect(await updated.json()).toEqual({
+      user: { id: ids.user, email: "client@example.test", name: "Jordan Reyes" },
+    });
+    expect(
+      await database
+        .prepare("SELECT name FROM users WHERE id=?")
+        .bind(ids.owner)
+        .first<{ name: string }>(),
+    ).toEqual({ name: "Owner" });
+  });
+});

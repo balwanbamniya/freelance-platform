@@ -11,6 +11,7 @@ export const notificationTemplates = [
   "FILE_UPLOADED",
   "COMMENT_CREATED",
   "PROJECT_COMPLETED",
+  "CLIENT_ACCESS_INVITE",
 ] as const;
 export const notificationDeliveries = sqliteTable(
   "notification_deliveries",
@@ -24,6 +25,7 @@ export const notificationDeliveries = sqliteTable(
     recipientEmail: text("recipient_email").notNull(),
     template: text("template", { enum: notificationTemplates }).notNull(),
     resourcePath: text("resource_path").notNull(),
+    subjectId: text("subject_id"),
     idempotencyKey: text("idempotency_key").notNull(),
     state: text("state", { enum: notificationDeliveryStates }).notNull().default("PENDING"),
     attemptCount: integer("attempt_count").notNull().default(0),

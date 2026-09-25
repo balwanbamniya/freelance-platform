@@ -67,14 +67,14 @@ test("owner and client complete a revision, approval, delivery, and completion j
   await client.getByLabel("Feedback for Design review").fill("Please tighten the mobile spacing.");
   await client.getByRole("button", { name: "Request changes" }).click();
   await client.getByRole("button", { name: "Confirm request" }).click();
-  await expect(client.getByText("CHANGES_REQUESTED")).toBeVisible();
+  await expect(client.getByText("Changes requested", { exact: true })).toBeVisible();
 
   await owner.reload();
   await owner.getByRole("button", { name: "Ready for review" }).click();
   await expect(owner.getByText(/Design review · READY_FOR_REVIEW/)).toBeVisible();
   await client.reload();
   await client.getByRole("button", { name: "Approve" }).click();
-  await expect(client.getByText("APPROVED", { exact: true })).toBeVisible();
+  await expect(client.getByText("Approved", { exact: true })).toBeVisible();
 
   await owner.reload();
   await owner.getByRole("button", { name: "Deliver project" }).click();
@@ -90,7 +90,7 @@ test("owner and client complete a revision, approval, delivery, and completion j
   await client.goto(`${targets.client}/projects/${projectId}/files`);
   await expect(client.getByRole("heading", { name: "Final delivery" })).toBeVisible();
   const download = client.waitForEvent("download");
-  await client.getByRole("button", { name: "Download final-handoff.pdf" }).click();
+  await client.getByRole("link", { name: "Download final-handoff.pdf" }).click();
   await (await download).cancel();
   await owner.getByRole("button", { name: "Complete project" }).click();
   await expect(owner.getByText(/COMPLETED · 100% complete/)).toBeVisible();
@@ -119,9 +119,9 @@ test("owner and client complete a revision, approval, delivery, and completion j
   expect(foreignStatus).toBe(404);
 
   await owner.goto(`${targets.client}/admin/notifications`);
-  await expect(owner.getByRole("heading", { name: "FILE UPLOADED" })).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "COMMENT CREATED" })).toBeVisible();
-  await expect(owner.getByRole("heading", { name: "PROJECT COMPLETED" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "File uploaded" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "New feedback" })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: "Project completed" })).toBeVisible();
 
   await ownerContext.close();
   await clientContext.close();

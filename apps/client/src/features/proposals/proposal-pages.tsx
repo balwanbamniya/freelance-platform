@@ -307,7 +307,10 @@ function Proposals() {
         statuses={proposalStatuses}
         label="Proposals"
       />
-      <p>Prepare stable terms now. Sending and public review arrive in the next proposal phase.</p>
+      <p>
+        Draft terms for a qualified lead. Sending emails the prospect a secure link to review and
+        accept.
+      </p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -426,7 +429,7 @@ function ProposalDetailEditor({
   const editable = item.status === "DRAFT";
   const navigate = useNavigate();
   const action = useMutation<
-    { deliveryFailed?: boolean; revisionId?: string },
+    { deliveryFailed?: boolean; publicUrl?: string; revisionId?: string },
     Error,
     "send" | "resend" | "revoke" | "reissue"
   >({
@@ -511,13 +514,46 @@ function ProposalDetailEditor({
         ) : null}
         {action.data?.deliveryFailed ? (
           <p role="alert">
-            The proposal was saved, but the email could not be delivered. Use “Resend proposal” to
-            try again.
+            The proposal was sent, but the email could not be delivered. Share the link below
+            directly, or use “Resend proposal” (also retryable from Notification deliveries).
           </p>
         ) : null}
+        {action.data?.publicUrl ? <ProposalLink url={action.data.publicUrl} /> : null}
         <ErrorMessage error={action.error} />
       </section>
     </section>
+  );
+}
+
+function ProposalLink({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="admin-stack">
+      <label htmlFor="proposal-public-link">Prospect review link</label>
+      <Input
+        id="proposal-public-link"
+        onFocus={(event) => event.currentTarget.select()}
+        readOnly
+        value={url}
+      />
+      <div className="actions">
+        <Button
+          onClick={() =>
+            void navigator.clipboard
+              ?.writeText(url)
+              .then(() => setCopied(true))
+              .catch(() => setCopied(false))
+          }
+          type="button"
+          variant="outline"
+        >
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+      </div>
+      <p className="field-help">
+        Shown once for security. Resending creates a new link and the old one stops working.
+      </p>
+    </div>
   );
 }
 

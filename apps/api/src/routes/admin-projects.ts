@@ -3,6 +3,8 @@ import {
   clientIdParam,
   clientListQuery,
   clientUpdateCommand,
+  commentIdParam,
+  commentUpdateCommand,
   cursorQuery,
   feedbackCommand,
   fileIdParam,
@@ -20,10 +22,16 @@ import {
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import type { AppEnv } from "../env";
+import { generateOpaqueToken } from "../lib/auth-tokens";
 import { runAfterResponse } from "../lib/background";
 import { databaseBinding, filesBinding } from "../lib/bindings";
 import { AuthenticationRequired, NotFound, ValidationError } from "../lib/errors";
-import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
+import { clientOrigin } from "../middleware/auth-origin";
+import {
+  authSecret,
+  requireAuthenticated,
+  sessionAuthentication,
+} from "../middleware/session-auth";
 import { requireOwnerWorkspace } from "../services/auth.service";
 import { createConfiguredEmailService } from "../services/email.service";
 import {
@@ -38,12 +46,14 @@ import {
   listNotificationDeliveries,
   type NotificationTemplate,
 } from "../services/notification.service";
+import { createNotificationResenders } from "../services/notification-resenders";
 import { ownerSummary } from "../services/owner-summary.service";
 import {
   createClient,
   createComment,
   createMilestone,
   createProject,
+  deleteComment,
   getClient,
   getProject,
   listActivity,
@@ -54,6 +64,7 @@ import {
   transitionMilestone,
   transitionProject,
   updateClient,
+  updateComment,
   updateMilestone,
   updateProject,
 } from "../services/project.service";
@@ -117,6 +128,17 @@ export function createAdminProjectRoutes(writeRateLimit: WriteRateLimit = enforc
           database: databaseBinding(c.env),
           emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
           id: c.req.param("id"),
+          resenders: createNotificationResenders({
+            actorUserId: principal(c).userId,
+            clientOrigin: clientOrigin(c.env),
+            database: databaseBinding(c.env),
+            emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
+            generateToken: generateOpaqueToken,
+            now: Date.now(),
+            secret: authSecret(c.env),
+            startOrigin: c.env.START_APP_ORIGIN,
+            workspaceId,
+          }),
           workspaceId,
         }),
       );
@@ -340,6 +362,7 @@ export function createAdminProjectRoutes(writeRateLimit: WriteRateLimit = enforc
           "Content-Length": String(row.size),
           "Content-Type": row.content_type,
           ETag: object.httpEtag,
+          "X-Content-Type-Options": "nosniff",
         });
       },
     )
@@ -448,12 +471,55 @@ export function createAdminProjectRoutes(writeRateLimit: WriteRateLimit = enforc
         await notifyProject(c, {
           actorUserId: actor.userId,
           audience: "OPPOSITE_PARTY",
-          eventId: crypto.randomUUID(),
+          eventId: result.commentId,
           projectId: c.req.valid("param").projectId,
           template: "COMMENT_CREATED",
           workspaceId: command.workspaceId,
         });
-        return c.json(result, 201);
+        return c.json(result.comments, 201);
+      },
+    )
+    .patch(
+      "/projects/:projectId/comments/:commentId",
+      validator("param", parse(projectIdParam.merge(commentIdParam))),
+      validator("json", parse(commentUpdateCommand.and(projectAction))),
+      async (c) => {
+        const command = c.req.valid("json");
+        const params = c.req.valid("param");
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, command.workspaceId);
+        await writeRateLimit(c, "comment", actor.userId);
+        return c.json(
+          await updateComment({
+            actorUserId: actor.userId,
+            commentId: params.commentId,
+            content: command.content,
+            database: databaseBinding(c.env),
+            projectId: params.projectId,
+            workspaceId: command.workspaceId,
+          }),
+        );
+      },
+    )
+    .delete(
+      "/projects/:projectId/comments/:commentId",
+      validator("param", parse(projectIdParam.merge(commentIdParam))),
+      validator("query", parse(workspaceIdQuery)),
+      async (c) => {
+        const { workspaceId } = c.req.valid("query");
+        const params = c.req.valid("param");
+        const actor = principal(c);
+        await requireOwnerWorkspace(databaseBinding(c.env), actor, workspaceId);
+        await writeRateLimit(c, "comment", actor.userId);
+        return c.json(
+          await deleteComment({
+            actorUserId: actor.userId,
+            commentId: params.commentId,
+            database: databaseBinding(c.env),
+            projectId: params.projectId,
+            workspaceId,
+          }),
+        );
       },
     )
     .get(

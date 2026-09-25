@@ -18,6 +18,10 @@ export const queryClient = new QueryClient({
   mutationCache: new MutationCache({ onError: refreshSessionOnUnauthorized }),
   defaultOptions: {
     // 4xx responses are deterministic; retrying them only delays the error screen.
-    queries: { retry: (failureCount, error) => failureCount < 2 && !isClientError(error) },
+    queries: {
+      refetchOnWindowFocus: true,
+      retry: (failureCount, error) => failureCount < 2 && !isClientError(error),
+      staleTime: 10_000,
+    },
   },
 });

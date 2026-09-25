@@ -6,7 +6,7 @@ import type {
   ProjectCommand,
   ProjectUpdateCommand,
 } from "@clientflow/validators";
-import { Conflict, conflictOnDuplicate, NotFound } from "../lib/errors";
+import { Conflict, conflictOnDuplicate, NotFound, ValidationError } from "../lib/errors";
 
 const duplicateClientEmail = {
   code: "DUPLICATE_CLIENT_EMAIL",
@@ -86,11 +86,16 @@ type ClientRow = {
 
 type CommentRow = {
   author_name: string;
-  content: string;
+  author_role: "OWNER" | "CLIENT";
+  author_user_id: string;
+  content: string | null;
   created_at: number;
+  deleted_at: number | null;
+  edited_at: number | null;
   id: string;
   kind: "GENERAL" | "REVIEW_FEEDBACK" | "CHANGE_REQUEST";
   milestone_id: string | null;
+  parent_id: string | null;
 };
 
 const projectColumns = `projects.id, projects.workspace_id, projects.client_id, projects.name,
@@ -131,18 +136,31 @@ function progress(rows: MilestoneRow[]) {
   };
 }
 
-function nextAction(status: ProjectStatus, rows: MilestoneRow[], role: "OWNER" | "CLIENT") {
-  const pendingReview = rows.find((row) => row.status === "READY_FOR_REVIEW");
+type MilestoneCounts = { approved: number; review: number; total: number };
+
+function nextActionFor(status: ProjectStatus, counts: MilestoneCounts, role: "OWNER" | "CLIENT") {
   if (status === "DRAFT") return role === "OWNER" ? "ACTIVATE_PROJECT" : "AWAIT_PROJECT_ACTIVATION";
   if (status === "ACTIVE") {
-    if (role === "CLIENT") return pendingReview ? "REVIEW_MILESTONE" : "AWAIT_OWNER";
-    if (!rows.length) return "ADD_MILESTONE";
-    if (pendingReview) return "AWAIT_CLIENT_REVIEW";
-    if (rows.every((row) => row.status === "APPROVED")) return "DELIVER_PROJECT";
+    if (role === "CLIENT") return counts.review ? "REVIEW_MILESTONE" : "AWAIT_OWNER";
+    if (!counts.total) return "ADD_MILESTONE";
+    if (counts.review) return "AWAIT_CLIENT_REVIEW";
+    if (counts.approved === counts.total) return "DELIVER_PROJECT";
     return "ADVANCE_MILESTONE";
   }
   if (status === "DELIVERED") return role === "OWNER" ? "COMPLETE_PROJECT" : "REVIEW_DELIVERY";
   return "NONE";
+}
+
+function nextAction(status: ProjectStatus, rows: MilestoneRow[], role: "OWNER" | "CLIENT") {
+  return nextActionFor(
+    status,
+    {
+      approved: rows.filter((row) => row.status === "APPROVED").length,
+      review: rows.filter((row) => row.status === "READY_FOR_REVIEW").length,
+      total: rows.length,
+    },
+    role,
+  );
 }
 
 async function projectDto(database: D1Database, row: ProjectRow, role: "OWNER" | "CLIENT") {
@@ -380,29 +398,11 @@ export async function listProjects(
       const total = Number(row.milestone_total);
       const approved = Number(row.approved_total);
       const review = Number(row.review_total);
-      const role = input.role ?? "OWNER";
-      const nextAction =
-        row.status === "DRAFT"
-          ? role === "OWNER"
-            ? "ACTIVATE_PROJECT"
-            : "AWAIT_PROJECT_ACTIVATION"
-          : row.status === "ACTIVE"
-            ? role === "CLIENT"
-              ? review
-                ? "REVIEW_MILESTONE"
-                : "AWAIT_OWNER"
-              : !total
-                ? "ADD_MILESTONE"
-                : review
-                  ? "AWAIT_CLIENT_REVIEW"
-                  : approved === total
-                    ? "DELIVER_PROJECT"
-                    : "ADVANCE_MILESTONE"
-            : row.status === "DELIVERED"
-              ? role === "OWNER"
-                ? "COMPLETE_PROJECT"
-                : "REVIEW_DELIVERY"
-              : "NONE";
+      const nextAction = nextActionFor(
+        row.status,
+        { approved, review, total },
+        input.role ?? "OWNER",
+      );
       return {
         id: row.id,
         workspaceId: row.workspace_id,
@@ -421,6 +421,39 @@ export async function listProjects(
     }),
     nextCursor: hasMore && last ? encodeCursor(last.created_at, last.id) : null,
   };
+}
+
+/** The first not-yet-approved milestone of each project, by delivery order. */
+async function openMilestonesByProject(database: D1Database, projectIds: string[]) {
+  const next = new Map<
+    string,
+    { dueDate: number | null; id: string; status: MilestoneStatus; title: string }
+  >();
+  if (!projectIds.length) return next;
+  const result = await database
+    .prepare(
+      `SELECT project_id, id, title, status, due_date FROM milestones
+       WHERE project_id IN (${projectIds.map(() => "?").join(", ")}) AND status <> 'APPROVED'
+       ORDER BY project_id, position ASC, id ASC`,
+    )
+    .bind(...projectIds)
+    .all<{
+      due_date: number | null;
+      id: string;
+      project_id: string;
+      status: MilestoneStatus;
+      title: string;
+    }>();
+  for (const row of result.results) {
+    if (!next.has(row.project_id))
+      next.set(row.project_id, {
+        dueDate: row.due_date,
+        id: row.id,
+        status: row.status,
+        title: row.title,
+      });
+  }
+  return next;
 }
 
 export async function listClientProjects(input: {
@@ -471,6 +504,10 @@ export async function listClientProjects(input: {
   const hasMore = rows.results.length > input.limit;
   const items = rows.results.slice(0, input.limit);
   const last = items.at(-1);
+  const nextMilestones = await openMilestonesByProject(
+    input.database,
+    items.map((row) => row.id),
+  );
   return {
     items: items.map((row) => {
       const total = Number(row.milestone_total);
@@ -493,16 +530,9 @@ export async function listClientProjects(input: {
           total,
           percent: total ? Math.round((approved / total) * 100) : 0,
         },
-        nextAction:
-          row.status === "DRAFT"
-            ? "AWAIT_PROJECT_ACTIVATION"
-            : row.status === "ACTIVE"
-              ? review > 0
-                ? "REVIEW_MILESTONE"
-                : "AWAIT_OWNER"
-              : row.status === "DELIVERED"
-                ? "REVIEW_DELIVERY"
-                : "NONE",
+        nextAction: nextActionFor(row.status, { approved, review, total }, "CLIENT"),
+        awaitingReview: review,
+        nextMilestone: nextMilestones.get(row.id) ?? null,
       };
     }),
     nextCursor: hasMore && last ? encodeCursor(last.created_at, last.id) : null,
@@ -601,6 +631,13 @@ export async function updateProject(
   });
 }
 
+function illegalProjectTransition(from: string, to: string) {
+  return new Conflict({
+    code: "ILLEGAL_PROJECT_TRANSITION",
+    message: `This project is ${from.toLowerCase()} and can't move to ${to.toLowerCase()}.`,
+  });
+}
+
 export async function transitionProject(input: {
   action: "activate" | "deliver" | "complete";
   actorUserId: string;
@@ -614,7 +651,7 @@ export async function transitionProject(input: {
   const now = input.now ?? Date.now();
   const transitionId = crypto.randomUUID();
   if (input.action === "activate") {
-    if (row.status !== "DRAFT") throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+    if (row.status !== "DRAFT") throw illegalProjectTransition(row.status, "ACTIVE");
     const results = await input.database.batch([
       input.database
         .prepare(
@@ -637,7 +674,10 @@ export async function transitionProject(input: {
         ),
     ]);
     if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
-      throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+      throw new Conflict({
+        code: "ILLEGAL_PROJECT_TRANSITION",
+        message: "The project changed while this action ran. Refresh and try again.",
+      });
   } else if (input.action === "deliver") {
     if (
       row.status !== "ACTIVE" ||
@@ -671,9 +711,12 @@ export async function transitionProject(input: {
         ),
     ]);
     if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
-      throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+      throw new Conflict({
+        code: "ILLEGAL_PROJECT_TRANSITION",
+        message: "The project changed while this action ran. Refresh and try again.",
+      });
   } else {
-    if (row.status !== "DELIVERED") throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+    if (row.status !== "DELIVERED") throw illegalProjectTransition(row.status, "COMPLETED");
     const results = await input.database.batch([
       input.database
         .prepare(
@@ -696,7 +739,10 @@ export async function transitionProject(input: {
         ),
     ]);
     if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
-      throw new Conflict({ code: "ILLEGAL_PROJECT_TRANSITION" });
+      throw new Conflict({
+        code: "ILLEGAL_PROJECT_TRANSITION",
+        message: "The project changed while this action ran. Refresh and try again.",
+      });
   }
   return getProject({
     database: input.database,
@@ -754,7 +800,10 @@ export async function createMilestone(
   ]);
   const results = await conflictOnDuplicate(batch, duplicateMilestonePosition);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1)
-    throw new Conflict({ code: "PROJECT_LOCKED" });
+    throw new Conflict({
+      code: "PROJECT_LOCKED",
+      message: "Milestones can only be added while the project is draft or active.",
+    });
   return listMilestones({ database: input.database, projectId: input.projectId });
 }
 
@@ -788,7 +837,11 @@ export async function updateMilestone(
       .run(),
     duplicateMilestonePosition,
   );
-  if (result.meta.changes !== 1) throw new Conflict({ code: "MILESTONE_LOCKED" });
+  if (result.meta.changes !== 1)
+    throw new Conflict({
+      code: "MILESTONE_LOCKED",
+      message: "Milestones can't be edited once they are ready for review or approved.",
+    });
   return listMilestones({ database: input.database, projectId: input.projectId });
 }
 
@@ -801,6 +854,13 @@ export async function listMilestones(input: {
   return (await milestonesFor(input.database, input.projectId)).map(milestoneDto);
 }
 
+function illegalMilestoneTransition(from: MilestoneStatus, to: MilestoneStatus) {
+  return new Conflict({
+    code: "ILLEGAL_MILESTONE_TRANSITION",
+    message: `This milestone is ${from.replaceAll("_", " ").toLowerCase()} and can't move to ${to.replaceAll("_", " ").toLowerCase()}. Refresh to see its latest status.`,
+  });
+}
+
 export async function transitionMilestone(input: {
   action: "start" | "ready" | "approve" | "request-changes";
   actorUserId: string;
@@ -811,12 +871,12 @@ export async function transitionMilestone(input: {
   workspaceId: string;
   now?: number;
 }) {
-  await loadProject(input.database, input.projectId, input.workspaceId);
+  const project = await loadProject(input.database, input.projectId, input.workspaceId);
   const now = input.now ?? Date.now();
   const current = await input.database
-    .prepare("SELECT status, preview_url FROM milestones WHERE id = ? AND project_id = ?")
+    .prepare("SELECT status FROM milestones WHERE id = ? AND project_id = ?")
     .bind(input.milestoneId, input.projectId)
-    .first<{ status: MilestoneStatus; preview_url: string | null }>();
+    .first<{ status: MilestoneStatus }>();
   if (!current) throw new NotFound();
   const target =
     input.action === "start"
@@ -832,8 +892,12 @@ export async function transitionMilestone(input: {
       : input.action === "ready"
         ? ["IN_PROGRESS", "CHANGES_REQUESTED"]
         : ["READY_FOR_REVIEW"];
-  if (!sources.includes(current.status) || (input.action === "ready" && !current.preview_url))
-    throw new Conflict({ code: "ILLEGAL_MILESTONE_TRANSITION" });
+  if (project.status !== "ACTIVE")
+    throw new Conflict({
+      code: "PROJECT_NOT_ACTIVE",
+      message: "Activate the project before changing milestone progress.",
+    });
+  if (!sources.includes(current.status)) throw illegalMilestoneTransition(current.status, target);
   const eventType =
     input.action === "start"
       ? "MILESTONE_STARTED"
@@ -906,7 +970,7 @@ export async function transitionMilestone(input: {
     (input.action === "request-changes" && results[1]?.meta.changes !== 1) ||
     results.at(-1)?.meta.changes !== 1
   )
-    throw new Conflict({ code: "ILLEGAL_MILESTONE_TRANSITION" });
+    throw illegalMilestoneTransition(current.status, target);
   return listMilestones({ database: input.database, projectId: input.projectId });
 }
 
@@ -916,9 +980,21 @@ export async function listComments(input: {
   workspaceId?: string;
 }) {
   if (input.workspaceId) await loadProject(input.database, input.projectId, input.workspaceId);
+  // Deleted comments never select their stored text.
   const rows = await input.database
     .prepare(
-      `SELECT comments.id, comments.milestone_id, comments.kind, comments.content, comments.created_at, users.name AS author_name FROM comments INNER JOIN users ON users.id = comments.author_user_id WHERE comments.project_id = ? ORDER BY comments.created_at DESC, comments.id DESC LIMIT 100`,
+      `SELECT comments.id, comments.milestone_id, comments.parent_id, comments.kind,
+              CASE WHEN comments.deleted_at IS NULL THEN comments.content END AS content,
+              comments.created_at, comments.edited_at, comments.deleted_at,
+              comments.author_user_id, users.name AS author_name,
+              CASE WHEN workspace_members.user_id IS NULL THEN 'CLIENT' ELSE 'OWNER' END AS author_role
+       FROM comments
+       INNER JOIN users ON users.id = comments.author_user_id
+       INNER JOIN projects ON projects.id = comments.project_id
+       LEFT JOIN workspace_members ON workspace_members.workspace_id = projects.workspace_id
+         AND workspace_members.user_id = comments.author_user_id
+       WHERE comments.project_id = ?
+       ORDER BY comments.created_at DESC, comments.id DESC LIMIT 100`,
     )
     .bind(input.projectId)
     .all<CommentRow>();
@@ -926,11 +1002,33 @@ export async function listComments(input: {
   return rows.results.reverse().map((row) => ({
     id: row.id,
     milestoneId: row.milestone_id,
+    parentId: row.parent_id,
     kind: row.kind,
-    content: row.content,
+    content: row.content ?? "",
     createdAt: row.created_at,
+    editedAt: row.edited_at,
+    deletedAt: row.deleted_at,
     authorName: row.author_name,
+    authorRole: row.author_role,
+    authorUserId: row.author_user_id,
   }));
+}
+
+async function validateCommentParent(
+  database: D1Database,
+  projectId: string,
+  parentId: string | undefined,
+) {
+  if (!parentId) return;
+  const parent = await database
+    .prepare("SELECT parent_id, deleted_at FROM comments WHERE id = ? AND project_id = ?")
+    .bind(parentId, projectId)
+    .first<{ deleted_at: number | null; parent_id: string | null }>();
+  if (!parent || parent.deleted_at !== null || parent.parent_id !== null)
+    throw new ValidationError({
+      code: "INVALID_PARENT",
+      message: "Replies can only be added to an existing top-level comment.",
+    });
 }
 
 export async function createComment(
@@ -943,17 +1041,22 @@ export async function createComment(
   },
 ) {
   await loadProject(input.database, input.projectId, input.workspaceId);
+  await validateCommentParent(input.database, input.projectId, input.parentId);
   const now = input.now ?? Date.now();
   const commentId = crypto.randomUUID();
   const results = await input.database.batch([
     input.database
       .prepare(
-        `INSERT INTO comments (id, project_id, milestone_id, author_user_id, kind, content, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ? IS NULL OR EXISTS (SELECT 1 FROM milestones WHERE id = ? AND project_id = ?)`,
+        `INSERT INTO comments (id, project_id, milestone_id, parent_id, author_user_id, kind, content, created_at, updated_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (? IS NULL OR EXISTS (SELECT 1 FROM milestones WHERE id = ? AND project_id = ?))
+           AND (? IS NULL OR EXISTS (SELECT 1 FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL AND deleted_at IS NULL))`,
       )
       .bind(
         commentId,
         input.projectId,
         input.milestoneId ?? null,
+        input.parentId ?? null,
         input.actorUserId,
         input.kind,
         input.content,
@@ -961,6 +1064,9 @@ export async function createComment(
         now,
         input.milestoneId ?? null,
         input.milestoneId ?? null,
+        input.projectId,
+        input.parentId ?? null,
+        input.parentId ?? null,
         input.projectId,
       ),
     input.database
@@ -978,6 +1084,46 @@ export async function createComment(
       ),
   ]);
   if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) throw new NotFound();
+  return {
+    commentId,
+    comments: await listComments({ database: input.database, projectId: input.projectId }),
+  };
+}
+
+type CommentMutationInput = {
+  actorUserId: string;
+  commentId: string;
+  database: D1Database;
+  projectId: string;
+  workspaceId: string;
+  now?: number;
+};
+
+export async function updateComment(input: CommentMutationInput & { content: string }) {
+  await loadProject(input.database, input.projectId, input.workspaceId);
+  const now = input.now ?? Date.now();
+  const result = await input.database
+    .prepare(
+      `UPDATE comments SET content = ?, edited_at = ?, updated_at = ?
+       WHERE id = ? AND project_id = ? AND author_user_id = ? AND deleted_at IS NULL AND kind = 'GENERAL'`,
+    )
+    .bind(input.content, now, now, input.commentId, input.projectId, input.actorUserId)
+    .run();
+  if (result.meta.changes !== 1) throw new NotFound();
+  return listComments({ database: input.database, projectId: input.projectId });
+}
+
+export async function deleteComment(input: CommentMutationInput) {
+  await loadProject(input.database, input.projectId, input.workspaceId);
+  const now = input.now ?? Date.now();
+  const result = await input.database
+    .prepare(
+      `UPDATE comments SET deleted_at = ?, updated_at = ?
+       WHERE id = ? AND project_id = ? AND author_user_id = ? AND deleted_at IS NULL AND kind = 'GENERAL'`,
+    )
+    .bind(now, now, input.commentId, input.projectId, input.actorUserId)
+    .run();
+  if (result.meta.changes !== 1) throw new NotFound();
   return listComments({ database: input.database, projectId: input.projectId });
 }
 

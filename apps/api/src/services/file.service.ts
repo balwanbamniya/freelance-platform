@@ -1,22 +1,13 @@
+import {
+  allowedFileTypesLabel,
+  maxFileBytes,
+  normalizeFileContentType,
+} from "@clientflow/validators";
 import { decodeCursor, encodeCursor } from "../lib/cursor";
 import { Conflict, NotFound, PayloadTooLarge, ValidationError } from "../lib/errors";
 import { serializeActivityMetadata } from "./inquiry.service";
 
-export const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
-
-const allowedContentTypes = new Set([
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "image/gif",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+export const MAX_FILE_SIZE_BYTES = maxFileBytes;
 
 type FileRow = {
   content_type: string;
@@ -27,11 +18,11 @@ type FileRow = {
 };
 
 function contentType(value: string | undefined) {
-  const normalized = value?.split(";", 1)[0]?.trim().toLowerCase();
-  if (!normalized || !allowedContentTypes.has(normalized)) {
+  const normalized = normalizeFileContentType(value);
+  if (!normalized) {
     throw new ValidationError({
       code: "UNSUPPORTED_FILE_TYPE",
-      message: "This file type is not supported.",
+      message: `This file type is not supported. Allowed: ${allowedFileTypesLabel}.`,
     });
   }
   return normalized;
@@ -48,7 +39,12 @@ function contentLength(value: string | undefined) {
   if (!Number.isSafeInteger(size) || size < 1) {
     throw new ValidationError({ code: "INVALID_FILE_SIZE", message: "The file size is invalid." });
   }
-  if (size > MAX_FILE_SIZE_BYTES) throw new PayloadTooLarge({ code: "FILE_TOO_LARGE" });
+  if (size > MAX_FILE_SIZE_BYTES) {
+    throw new PayloadTooLarge({
+      code: "FILE_TOO_LARGE",
+      message: "This file is larger than the 25 MB limit.",
+    });
+  }
   return size;
 }
 
@@ -200,8 +196,11 @@ export async function listProjectFiles(input: {
     .prepare(
       `SELECT files.id, files.original_name, files.content_type, files.size, files.created_at,
               milestones.id AS milestone_id, milestones.title AS milestone_title,
-              users.id AS uploader_id, users.name AS uploader_name
+              users.id AS uploader_id, users.name AS uploader_name,
+              CASE WHEN workspace_members.user_id IS NULL THEN 'CLIENT' ELSE 'OWNER' END AS uploader_role
        FROM files JOIN users ON users.id = files.uploaded_by_user_id
+       LEFT JOIN workspace_members ON workspace_members.workspace_id = files.workspace_id
+         AND workspace_members.user_id = files.uploaded_by_user_id
        LEFT JOIN milestones ON milestones.id = files.milestone_id AND milestones.project_id = files.project_id
        WHERE files.workspace_id = ? AND files.project_id = ? AND files.availability_state = 'AVAILABLE'
          ${cursor ? "AND (files.created_at < ? OR (files.created_at = ? AND files.id < ?))" : ""}
@@ -223,6 +222,7 @@ export async function listProjectFiles(input: {
       size: number;
       uploader_id: string;
       uploader_name: string | null;
+      uploader_role: "OWNER" | "CLIENT";
     }>();
   const rows = result.results.slice(0, input.limit);
   const last = rows.at(-1);
@@ -233,7 +233,7 @@ export async function listProjectFiles(input: {
       contentType: row.content_type,
       size: row.size,
       createdAt: row.created_at,
-      uploader: { id: row.uploader_id, name: row.uploader_name },
+      uploader: { id: row.uploader_id, name: row.uploader_name, role: row.uploader_role },
       milestone:
         row.milestone_id && row.milestone_title
           ? { id: row.milestone_id, title: row.milestone_title }

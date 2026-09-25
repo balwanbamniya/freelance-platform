@@ -15,6 +15,8 @@ import { logEmailDeliveryFailed } from "../lib/operational-log";
 import { requireAuthenticated, sessionAuthentication } from "../middleware/session-auth";
 import { requireOwnerWorkspace } from "../services/auth.service";
 import { createConfiguredEmailService, type EmailService } from "../services/email.service";
+import { sendTrackedEmail } from "../services/notification.service";
+import { emailProposalLink, proposalPublicUrl } from "../services/notification-resenders";
 import {
   createProposal,
   getProposal,
@@ -47,25 +49,36 @@ export type AdminProposalRouteDependencies = { emailService?: EmailService; now?
 export function createAdminProposalRoutes(dependencies: AdminProposalRouteDependencies = {}) {
   const sendEmail = async (
     context: import("hono").Context<AppEnv>,
+    workspaceId: string,
     result: Awaited<ReturnType<typeof sendProposal>>,
   ) => {
-    const url = new URL(`/proposal/${result.token}`, context.env.START_APP_ORIGIN).toString();
-    try {
-      const service =
-        dependencies.emailService ??
-        createConfiguredEmailService(context.env, databaseBinding(context.env));
-      if (!service.sendProposalReady) throw new Error("EMAIL_DELIVERY_FAILED");
-      await service.sendProposalReady({
-        idempotencyKey: `proposal/${result.proposal.id}/${result.proposal.sentAt ?? Date.now()}`,
-        proposalUrl: url,
-        recipient: result.recipient,
-        title: result.proposal.title,
-      });
-      return false;
-    } catch {
-      logEmailDeliveryFailed(context, "proposal-ready");
-      return true;
-    }
+    const publicUrl = proposalPublicUrl(context.env.START_APP_ORIGIN, result.token);
+    const database = databaseBinding(context.env);
+    const delivery = await sendTrackedEmail({
+      database,
+      idempotencyKey: `notification/PROPOSAL_READY/${result.proposal.id}/${result.proposal.sentAt ?? Date.now()}`,
+      recipientEmail: result.recipient,
+      resourcePath: new URL(
+        `/admin/proposals/${result.proposal.id}`,
+        context.env.CLIENT_APP_ORIGIN,
+      ).toString(),
+      send: () =>
+        emailProposalLink({
+          emailService:
+            dependencies.emailService ?? createConfiguredEmailService(context.env, database),
+          proposal: result.proposal,
+          recipient: result.recipient,
+          url: publicUrl,
+        }),
+      subjectId: result.proposal.id,
+      template: "PROPOSAL_READY",
+      workspaceId,
+      ...(dependencies.now ? { now: dependencies.now() } : {}),
+    });
+    const deliveryFailed = delivery.state !== "SENT";
+    if (deliveryFailed) logEmailDeliveryFailed(context, "proposal-ready");
+    // The raw link exists only now; the owner can copy it once. Resending rotates it.
+    return { deliveryFailed, publicUrl };
   };
   return new Hono<AppEnv>()
     .use("*", sessionAuthentication, requireAuthenticated)
@@ -159,7 +172,7 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
         });
         return context.json({
           proposal: result.proposal,
-          deliveryFailed: await sendEmail(context, result),
+          ...(await sendEmail(context, command.workspaceId, result)),
         });
       },
     )
@@ -180,7 +193,7 @@ export function createAdminProposalRoutes(dependencies: AdminProposalRouteDepend
         });
         return context.json({
           proposal: result.proposal,
-          deliveryFailed: await sendEmail(context, result),
+          ...(await sendEmail(context, command.workspaceId, result)),
         });
       },
     )

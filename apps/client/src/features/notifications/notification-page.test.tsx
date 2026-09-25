@@ -62,10 +62,42 @@ describe("notification diagnostics", () => {
     const user = userEvent.setup();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Notification deliveries" })).toBeVisible();
-    expect(await screen.findByText("Diagnosis: EMAIL_DELIVERY_FAILED")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "File uploaded" })).toBeVisible();
+    expect(
+      screen.getByText("Diagnosis: The email provider rejected or timed out the message."),
+    ).toBeVisible();
     expect(screen.getByText((content) => content.includes("c*****@example.test"))).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Retry delivery" }));
     expect(notificationApi.retryNotification).toHaveBeenCalledWith("workspace", "delivery");
+    expect(await screen.findByText("Delivered.")).toBeVisible();
+  });
+
+  it("explains a retry that was refused because the proposal is no longer open", async () => {
+    const user = userEvent.setup();
+    vi.mocked(notificationApi.listNotifications).mockResolvedValue([
+      {
+        id: "proposal-delivery",
+        recipientEmail: "p*****@example.test",
+        template: "PROPOSAL_READY",
+        resourcePath: "https://client.example.test/admin/proposals/proposal",
+        state: "FAILED",
+        attemptCount: 1,
+        lastAttemptAt: 1,
+        sentAt: null,
+        failureCode: "EMAIL_DELIVERY_FAILED",
+        createdAt: 1,
+      },
+    ] as never);
+    vi.mocked(notificationApi.retryNotification).mockResolvedValue({
+      state: "FAILED",
+      failureCode: "ILLEGAL_PROPOSAL_TRANSITION",
+      message: "Only active sent proposals can be resent.",
+    } as never);
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Proposal link sent" })).toBeVisible();
+    expect(screen.getByText("To prospect")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retry delivery" }));
+    expect(await screen.findByText("Only active sent proposals can be resent.")).toBeVisible();
   });
 
   it("renders a useful empty state", async () => {

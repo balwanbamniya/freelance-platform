@@ -1,6 +1,21 @@
-export { magicLinkRequest, magicLinkToken, magicLinkVerification } from "./auth";
+export {
+  magicLinkRequest,
+  magicLinkToken,
+  magicLinkVerification,
+  type ProfileUpdate,
+  profileUpdate,
+} from "./auth";
 export { type ClientAccessProvision, clientAccessProvision } from "./client-access";
 export { normalizedEmail, normalizedHttpUrl } from "./contact";
+export {
+  type AllowedFileType,
+  allowedFileTypes,
+  allowedFileTypesLabel,
+  fileAcceptAttribute,
+  fileContentTypeFor,
+  maxFileBytes,
+  normalizeFileContentType,
+} from "./files";
 export {
   budgetRanges,
   designReadinessOptions,
@@ -35,11 +50,14 @@ export {
 export {
   type ClientCommand,
   type ClientUpdateCommand,
+  type CommentUpdateCommand,
   changeRequestCommand,
   clientCommand,
   clientIdParam,
   clientListQuery,
   clientUpdateCommand,
+  commentIdParam,
+  commentUpdateCommand,
   cursorQuery,
   entityId,
   type FeedbackCommand,

@@ -91,6 +91,12 @@ export const ownerProjects = (workspaceId: string, filters: OwnerFilters = {}, c
   );
 };
 
+export const ownerClientProjects = (workspaceId: string, clientId: string) =>
+  expectJson(
+    apiClient.api.admin.projects.$get({ query: { workspaceId, clientId, limit: "100" } }),
+    "Unable to load this client's projects.",
+  );
+
 export const ownerProject = (workspaceId: string, projectId: string) =>
   expectJson(
     apiClient.api.admin.projects[":projectId"].$get({
@@ -183,6 +189,29 @@ export const addOwnerComment = (workspaceId: string, projectId: string, command:
       json: { ...command, workspaceId },
     }),
     "Unable to add feedback.",
+  );
+
+export const updateOwnerComment = (
+  workspaceId: string,
+  projectId: string,
+  commentId: string,
+  content: string,
+) =>
+  expectJson(
+    apiClient.api.admin.projects[":projectId"].comments[":commentId"].$patch({
+      param: { projectId, commentId },
+      json: { content, workspaceId },
+    }),
+    "Unable to edit this comment.",
+  );
+
+export const deleteOwnerComment = (workspaceId: string, projectId: string, commentId: string) =>
+  expectJson(
+    apiClient.api.admin.projects[":projectId"].comments[":commentId"].$delete({
+      param: { projectId, commentId },
+      query: { workspaceId },
+    }),
+    "Unable to delete this comment.",
   );
 
 export const ownerActivity = (workspaceId: string, projectId: string, cursor?: string) =>

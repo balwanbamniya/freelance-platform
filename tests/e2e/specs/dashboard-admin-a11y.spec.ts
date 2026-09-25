@@ -24,10 +24,21 @@ const projectSummary = {
   id: "project-a",
   name: "Project A",
   status: "ACTIVE",
+  description: "A synthetic engagement",
+  startDate: 1,
+  targetDate: null,
+  completedAt: null,
   progress: { approved: 1, total: 3, percent: 33 },
-  nextAction: "MILESTONE_REVIEW",
+  nextAction: "REVIEW_MILESTONE",
   previewUrl: null,
   deliveryUrl: null,
+  awaitingReview: 1,
+  nextMilestone: {
+    id: "milestone-a",
+    title: "Discovery",
+    status: "READY_FOR_REVIEW",
+    dueDate: null,
+  },
 };
 
 const milestone = {
@@ -54,6 +65,9 @@ test("client dashboard and a project subpage pass automated AA checks", async ({
   );
   await page.route(`${targets.api}/api/projects/project-a/milestones`, (route) =>
     route.fulfill({ body: JSON.stringify([milestone]), contentType: "application/json" }),
+  );
+  await page.route(`${targets.api}/api/projects/project-a`, (route) =>
+    route.fulfill({ body: JSON.stringify(projectSummary), contentType: "application/json" }),
   );
 
   for (const width of [1280, 375]) {

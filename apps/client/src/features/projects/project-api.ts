@@ -52,13 +52,32 @@ export async function projectFiles(projectId: string, cursor?: string) {
     "Unable to load files.",
   );
 }
-export async function addComment(projectId: string, content: string) {
+export type ProjectComment = Awaited<ReturnType<typeof projectComments>>[number];
+
+export async function addComment(projectId: string, content: string, parentId?: string) {
   return expectJson(
     apiClient.api.projects[":projectId"].comments.$post({
       param: { projectId },
-      json: { content, kind: "GENERAL" },
+      json: { content, kind: "GENERAL", ...(parentId ? { parentId } : {}) },
     }),
     "Unable to add feedback.",
+  );
+}
+export async function updateProjectComment(projectId: string, commentId: string, content: string) {
+  return expectJson(
+    apiClient.api.projects[":projectId"].comments[":commentId"].$patch({
+      param: { projectId, commentId },
+      json: { content },
+    }),
+    "Unable to edit this comment.",
+  );
+}
+export async function deleteProjectComment(projectId: string, commentId: string) {
+  return expectJson(
+    apiClient.api.projects[":projectId"].comments[":commentId"].$delete({
+      param: { projectId, commentId },
+    }),
+    "Unable to delete this comment.",
   );
 }
 export async function reviewMilestone(

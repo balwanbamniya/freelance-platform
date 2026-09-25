@@ -1,6 +1,7 @@
 import { Button, Input } from "@clientflow/ui";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { ClientPicker, ClientProjectSelect } from "../operations/client-picker";
 import { provisionClientAccess } from "./client-access-api";
 
 const emptyForm = { clientId: "", email: "", name: "", projectId: "" };
@@ -19,10 +20,13 @@ export function ClientAccessForm({
     clientId: clientId ?? "",
     projectId: projectId ?? "",
   });
+  const [pickerVersion, setPickerVersion] = useState(0);
   const mutation = useMutation({
     mutationFn: provisionClientAccess,
-    onSuccess: () =>
-      setForm({ ...emptyForm, clientId: clientId ?? "", projectId: projectId ?? "" }),
+    onSuccess: () => {
+      setForm({ ...emptyForm, clientId: clientId ?? "", projectId: projectId ?? "" });
+      setPickerVersion((value) => value + 1);
+    },
   });
   function update(field: keyof typeof emptyForm, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -40,34 +44,31 @@ export function ClientAccessForm({
       </p>
       {mutation.data?.deliveryFailed ? (
         <p role="alert">
-          Client access was provisioned, but the sign-in email could not be sent. Submit again to
-          resend it.
+          Client access was provisioned, but the sign-in email could not be sent. Retry it from
+          Notification deliveries, or submit again to send a new link.
         </p>
       ) : mutation.isSuccess ? (
         <p role="status">Client access was provisioned and the sign-in link was sent.</p>
       ) : null}
       <form onSubmit={submit}>
         {clientId ? null : (
-          <>
-            <label htmlFor="client-access-client">Client ID</label>
-            <Input
-              id="client-access-client"
-              onChange={(event) => update("clientId", event.target.value)}
-              required
-              value={form.clientId}
-            />
-          </>
+          <ClientPicker
+            idPrefix="client-access"
+            key={pickerVersion}
+            onChange={(client) =>
+              setForm((current) => ({ ...current, clientId: client?.id ?? "", projectId: "" }))
+            }
+            workspaceId={workspaceId}
+          />
         )}
         {projectId ? null : (
-          <>
-            <label htmlFor="client-access-project">Project ID</label>
-            <Input
-              id="client-access-project"
-              onChange={(event) => update("projectId", event.target.value)}
-              required
-              value={form.projectId}
-            />
-          </>
+          <ClientProjectSelect
+            clientId={form.clientId}
+            id="client-access-project"
+            onChange={(value) => update("projectId", value)}
+            value={form.projectId}
+            workspaceId={workspaceId}
+          />
         )}
         <label htmlFor="client-access-name">Client user name</label>
         <Input

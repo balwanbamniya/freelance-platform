@@ -1,6 +1,6 @@
 export { Avatar, type AvatarProps } from "./components/avatar";
 export { Badge, type BadgeProps } from "./components/badge";
-export { Button, type ButtonProps } from "./components/button";
+export { Button, type ButtonProps, buttonVariants } from "./components/button";
 export { Card, CardContent, CardHeader, CardTitle } from "./components/card";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
 export {

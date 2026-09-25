@@ -1,5 +1,7 @@
 import {
   changeRequestCommand,
+  commentIdParam,
+  commentUpdateCommand,
   cursorQuery,
   feedbackCommand,
   fileIdParam,
@@ -26,12 +28,14 @@ import {
 import { emitWorkflowNotifications } from "../services/notification.service";
 import {
   createComment,
+  deleteComment,
   getProject,
   listActivity,
   listClientProjects,
   listComments,
   listMilestones,
   transitionMilestone,
+  updateComment,
 } from "../services/project.service";
 import { enforceWriteRateLimit, type WriteRateLimit } from "../services/write-rate-limit.service";
 
@@ -193,6 +197,7 @@ export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWrit
           "Content-Length": String(row.size),
           "Content-Type": row.content_type,
           ETag: object.httpEtag,
+          "X-Content-Type-Options": "nosniff",
         });
       },
     )
@@ -263,7 +268,7 @@ export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWrit
             audience: "OPPOSITE_PARTY",
             database: databaseBinding(c.env),
             emailService: createConfiguredEmailService(c.env, databaseBinding(c.env)),
-            eventId: crypto.randomUUID(),
+            eventId: result.commentId,
             projectId,
             resourceUrl: new URL(
               `/admin/projects/${projectId}`,
@@ -273,7 +278,47 @@ export function createProjectRoutes(writeRateLimit: WriteRateLimit = enforceWrit
             workspaceId: access.workspaceId,
           }),
         );
-        return c.json(result, 201);
+        return c.json(result.comments, 201);
+      },
+    )
+    .patch(
+      "/:projectId/comments/:commentId",
+      validator("param", parse(projectIdParam.merge(commentIdParam))),
+      validator("json", parse(commentUpdateCommand)),
+      async (c) => {
+        const params = c.req.valid("param");
+        const access = await clientAccess(c, params.projectId);
+        const actor = principal(c);
+        await writeRateLimit(c, "comment", actor.userId);
+        return c.json(
+          await updateComment({
+            ...c.req.valid("json"),
+            actorUserId: actor.userId,
+            commentId: params.commentId,
+            database: databaseBinding(c.env),
+            projectId: params.projectId,
+            workspaceId: access.workspaceId,
+          }),
+        );
+      },
+    )
+    .delete(
+      "/:projectId/comments/:commentId",
+      validator("param", parse(projectIdParam.merge(commentIdParam))),
+      async (c) => {
+        const params = c.req.valid("param");
+        const access = await clientAccess(c, params.projectId);
+        const actor = principal(c);
+        await writeRateLimit(c, "comment", actor.userId);
+        return c.json(
+          await deleteComment({
+            actorUserId: actor.userId,
+            commentId: params.commentId,
+            database: databaseBinding(c.env),
+            projectId: params.projectId,
+            workspaceId: access.workspaceId,
+          }),
+        );
       },
     )
     .get(

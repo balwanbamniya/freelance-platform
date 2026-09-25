@@ -22,7 +22,9 @@
     "@tanstack/react-query": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-router": "catalog:"
+    "react-markdown": "^10.1.0",
+    "react-router": "catalog:",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@clientflow/config": "workspace:*",
